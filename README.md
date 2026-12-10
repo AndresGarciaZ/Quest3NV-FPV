@@ -16,7 +16,9 @@ standard UVC camera should work with a VID/PID entry. A thermal camera (InfiRay 
 
 ## This is an AI developed project
 
-Claude Opus 5.5 is the main contributor of the codebases development. I just had the camera laying around and wanted to see what can be done in a weekend.
+Claude Opus 5.5 is the main contributor of the codebase's development. I just had the camera laying around and wanted to see what can be done in a weekend.
+
+<img width="640" height="360" alt="image" src="https://github.com/KaiSuomi-hub/Quest3NV/blob/main/docs/Media/1.jpg?raw=true" />
 
 ---
 
