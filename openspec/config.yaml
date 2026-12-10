@@ -1,0 +1,42 @@
+schema: spec-driven
+
+# Project context: constraints an agent cannot infer from the code.
+context: |
+  Product: an open, sideloaded Meta Quest 3 app (Horizon OS v204+) for night vision (NV) and thermal vision
+  as AR: external USB UVC cameras shown as a head-locked, true-scale (1:1 FOV) picture over the Quest's own
+  passthrough (passthrough can be dimmed or switched off for real darkness). Generic: any UVC NV or thermal camera
+  should work with a VID/PID or mode entry; the reference hardware is below.
+  The picture MUST keep working with headset tracking lost (darkness): head-locked only, never world-locked.
+  Hardware: Quest 3 has ONE USB-C port. With a camera attached, adb runs over Wi-Fi only.
+  Two cameras need a powered USB-C hub (USB 3, PD pass-through) between headset and cameras.
+  The 3D-printable camera mount (STEP files) lives in hardware/mount/.
+  NV camera (reference): DECXIN IMX585 mono, UVC, VID 0x1BCF / PID 0x2D50. Modes used: 1920x1080 MJPEG and
+  1280x720 YUY2 (X button), 30/20/10 fps. Use luma (Y) only. Never request 4K.
+  USB limit: the Quest 3 host controller cannot receive SuperSpeed isochronous bursts above 24 576 B per 125 us;
+  nvuvc's patched libuvc (patches/libuvc-quest3-iso-alt.patch) caps the alt setting there, so 1080p60 YUY2 is impossible.
+  Thermal camera: InfiRay P2 Pro, UVC VID 0x0BDA / PID 0x5830 (generic Realtek IDs, so also
+  check for the 256x384 mode), YUYV 256x384 @25 fps; bottom 192 rows = uint16 LE, C = raw/64 - 273.15;
+  56 x 42.2 deg. Thermal data stays in degrees C until the shader; palettes are applied last.
+  Release: the APK is published on GitHub Releases. Everything committed must be
+  redistributable: no Meta SDK binaries, API keys, signing keystores or local paths in the repo;
+  honor third-party licenses (libusb LGPL-2.1, libuvc BSD) and list them in the release notes.
+  Licence: own code PolyForm Noncommercial 1.0.0 (no resale, e.g. no paid store re-skins); hardware/ CC BY-NC-SA 4.0;
+  third-party terms in THIRD_PARTY_NOTICES.md. New third-party code must be compatible and listed there.
+  Measurements and hardware decisions are recorded in README.md ("What we learned").
+rules:
+  proposal:
+    - State what is out of scope
+    - Say whether the change needs new hardware and which
+  specs:
+    - Describe what the wearer sees and can do, not class names
+  design:
+    - Give latency and USB bandwidth impact for any change to the capture path
+  tasks:
+    - Mark every step that needs the headset, a camera or darkness with "(on headset)" so the agent stops and asks the user
+    - Each task group lands its own unit tests (JUnit for nvuvc, Unity EditMode for scripts)
+
+operations:
+  apply:
+    guidance:
+      - "Never block on adb: check `adb devices` with a timeout first, put a timeout on every adb call, and use logcat only as a bounded dump (`adb logcat -d -s <tags>`), never as a stream (see README 'Working with the headset')"
+      - Commit after each task group

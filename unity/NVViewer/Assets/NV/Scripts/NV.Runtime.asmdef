@@ -1,0 +1,8 @@
+{
+    "name": "NV.Runtime",
+    "rootNamespace": "NV",
+    "references": [
+        "Oculus.VR"
+    ],
+    "autoReferenced": true
+}

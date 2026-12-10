@@ -1,0 +1,26 @@
+# Unity
+unity/NVViewer/[Ll]ibrary/
+unity/NVViewer/[Tt]emp/
+unity/NVViewer/[Oo]bj/
+unity/NVViewer/[Bb]uild*/
+unity/NVViewer/[Ll]ogs/
+unity/NVViewer/[Uu]ser[Ss]ettings/
+*.apk
+results*.xml
+# Gradle / Android
+build/
+.gradle/
+local.properties
+.idea/
+*.iml
+# Local tool state and settings
+.claude/settings.local.json
+.mcp.json
+
+# Release artifacts (attach to GitHub Releases, don't commit)
+dist/
+
+# CMake/NDK intermediate build output (per module)
+.cxx/
+unity/NVViewer/.utmp/
+.history/

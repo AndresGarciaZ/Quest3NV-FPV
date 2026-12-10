@@ -1,0 +1,10 @@
+* text=auto
+*.sh text eol=lf
+android/gradlew text eol=lf
+*.patch -text
+*.STEP -text
+*.step -text
+*.apk binary
+*.aar binary
+*.mp4 binary
+*.JPG binary

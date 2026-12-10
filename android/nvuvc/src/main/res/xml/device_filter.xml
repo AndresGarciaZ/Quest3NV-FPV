@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- USB devices that should offer to open our app when plugged in.
+     Android wants DECIMAL ids: 7119 = 0x1BCF, 11600 = 0x2D50 ("TSTC USB3.0 Camera"). -->
+<resources>
+    <usb-device vendor-id="7119" product-id="11600" />
+</resources>

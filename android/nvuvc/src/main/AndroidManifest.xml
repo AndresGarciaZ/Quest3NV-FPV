@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into every app that uses nvuvc (sample app, Unity build). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The app talks to the camera directly as a USB host. -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="true" />
+
+    <!-- Android treats UVC devices as cameras. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Horizon OS: "Connected Cameras" (permission group EXTERNAL_CAMERA). Name verified
+         on the headset with `pm list permissions -g -d` (Horizon OS v204). -->
+    <uses-permission android:name="horizonos.permission.USB_CAMERA" />
+
+</manifest>

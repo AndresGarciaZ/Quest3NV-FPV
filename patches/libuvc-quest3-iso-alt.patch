@@ -1,0 +1,211 @@
+diff --git a/src/stream.c b/src/stream.c
+index da04557..80185a7 100644
+--- a/src/stream.c
++++ b/src/stream.c
+@@ -40,6 +40,60 @@
+ #include "libuvc/libuvc_internal.h"
+ #include "errno.h"
+ 
++/* ---- nvuvc diagnostics (local patch, Quest 3 YUY2 investigation 2026-12-09) ----------
++ * Logs every isochronous altsetting (burst / mult / bytes per interval), the one chosen,
++ * and a per-packet summary of what the host controller actually delivered: status,
++ * length buckets, and how many payload headers carry the UVC ERR bit.
++ * Override the altsetting without rebuilding:  adb shell setprop debug.nvuvc.alt <bAlternateSetting>
++ * (0 or unset = libuvc's normal choice). Tag "nvuvc-diag". */
++#ifdef __ANDROID__
++#include <android/log.h>
++#include <sys/system_properties.h>
++#include <stdlib.h>
++#define NVDIAG(...) __android_log_print(ANDROID_LOG_INFO, "nvuvc-diag", __VA_ARGS__)
++static int nvdiag_prop_int(const char *name) {
++  char v[PROP_VALUE_MAX] = {0};
++  return __system_property_get(name, v) > 0 ? atoi(v) : 0;
++}
++#else
++#define NVDIAG(...) do {} while (0)
++static int nvdiag_prop_int(const char *name) { (void) name; return 0; }
++#endif
++
++static struct {
++  unsigned long transfers, packets, bad_status, len0, hdr_only, small, mid, big, huge, err_bit, eof_bit;
++  unsigned max_len;
++  int last_status;
++} nvdiag;
++
++static void nvdiag_packet(int status, const uint8_t *buf, unsigned len) {
++  nvdiag.packets++;
++  if (status != 0) { nvdiag.bad_status++; nvdiag.last_status = status; return; }
++  if (len > nvdiag.max_len) nvdiag.max_len = len;
++  if (len == 0) { nvdiag.len0++; return; }
++  if (len >= 2 && buf[0] >= 2 && buf[0] <= len) {
++    if (buf[1] & 0x40) nvdiag.err_bit++;
++    if (buf[1] & 0x02) nvdiag.eof_bit++;
++    if (len == buf[0]) { nvdiag.hdr_only++; return; }
++  }
++  if (len <= 1024) nvdiag.small++;
++  else if (len <= 16384) nvdiag.mid++;
++  else if (len <= 32768) nvdiag.big++;
++  else nvdiag.huge++;
++}
++
++static void nvdiag_transfer_done(void) {
++  nvdiag.transfers++;
++  if (nvdiag.transfers <= 10 || nvdiag.transfers % 1000 == 0) {
++    NVDIAG("xfer#%lu pkts=%lu bad=%lu(last %d) len0=%lu hdrOnly=%lu <=1K=%lu <=16K=%lu <=32K=%lu >32K=%lu "
++           "max=%u ERR=%lu EOF=%lu",
++           nvdiag.transfers, nvdiag.packets, nvdiag.bad_status, nvdiag.last_status, nvdiag.len0,
++           nvdiag.hdr_only, nvdiag.small, nvdiag.mid, nvdiag.big, nvdiag.huge, nvdiag.max_len,
++           nvdiag.err_bit, nvdiag.eof_bit);
++  }
++}
++/* ---- end nvuvc diagnostics ---------------------------------------------------------- */
++
+ #ifdef _MSC_VER
+ 
+ #define DELTA_EPOCH_IN_MICROSECS  116444736000000000Ui64
+@@ -899,6 +953,7 @@ void LIBUSB_CALL _uvc_stream_callback(struct libusb_transfer *transfer) {
+         struct libusb_iso_packet_descriptor *pkt;
+ 
+         pkt = transfer->iso_packet_desc + packet_id;
++        nvdiag_packet(pkt->status, libusb_get_iso_packet_buffer_simple(transfer, packet_id), pkt->actual_length);
+ 
+         if (pkt->status != 0) {
+           UVC_DEBUG("bad packet (isochronous transfer); pkt_id=%d status: %s(%d), actual_length=%d", packet_id, libusb_error_name(pkt->status), pkt->status, pkt->actual_length);
+@@ -909,6 +964,7 @@ void LIBUSB_CALL _uvc_stream_callback(struct libusb_transfer *transfer) {
+ 
+         _uvc_process_payload(strmh, pktbuf, pkt->actual_length);
+       }
++      nvdiag_transfer_done();
+     }
+     break;
+   case LIBUSB_TRANSFER_CANCELLED: 
+@@ -943,6 +999,7 @@ void LIBUSB_CALL _uvc_stream_callback(struct libusb_transfer *transfer) {
+   case LIBUSB_TRANSFER_STALL:
+   case LIBUSB_TRANSFER_OVERFLOW:
+     UVC_DEBUG("retrying transfer, status = %d", transfer->status);
++    NVDIAG("transfer status %d (timeout/stall/overflow), resubmitting", transfer->status);
+     break;
+   }
+   
+@@ -1222,9 +1279,43 @@ uvc_error_t uvc_stream_start(
+     
+     config_bytes_per_packet = strmh->cur_ctrl.dwMaxPayloadTransferSize;
+ 
+-    /* Go through the altsettings and find one whose packets are at least
+-     * as big as our format's maximum per-packet usage. Assume that the
+-     * packet sizes are increasing. */
++    /* nvuvc patch (2026-12-09): pick the altsetting by the REAL data rate, with a ceiling.
++     *
++     * Stock libuvc takes the first altsetting >= dwMaxPayloadTransferSize. Our IMX585 camera
++     * reports 39 936 B for every mode, which selects its 49 152 B alt (16-packet bursts x 3).
++     * The Quest 3's host controller cannot receive bursts that big: packets arrive truncated
++     * and the camera flags errors (YUY2 frames came through with only 5-11 KB). Alts up to
++     * 24 576 B (8-packet bursts x 3) stream complete frames (720p60 and 1080p30 YUY2 measured).
++     *
++     * So: need = frame bytes x fps / 8000 intervals per second, +25 % and header margin; take the
++     * smallest alt that covers min(need, dwMaxPayloadTransferSize), but never one above the
++     * ceiling (on Android 24 576 B; adb shell setprop debug.nvuvc.maxbpi N to change it,
++     * -1 = no ceiling). If even the ceiling is too small, the largest alt under it is used
++     * and the mode simply won't fit (e.g. 1080p60 YUY2 needs ~31 KB per interval).
++     * debug.nvuvc.alt N still forces altsetting N for experiments. */
++    int force_alt = nvdiag_prop_int("debug.nvuvc.alt");
++    int max_bpi = nvdiag_prop_int("debug.nvuvc.maxbpi");
++#ifdef __ANDROID__
++    if (max_bpi == 0) max_bpi = 24576;
++#endif
++    size_t need_bytes = config_bytes_per_packet;
++    if (strmh->cur_ctrl.dwFrameInterval > 0 && strmh->cur_ctrl.dwMaxVideoFrameSize > 0) {
++      uint64_t bytes_per_sec = (uint64_t) strmh->cur_ctrl.dwMaxVideoFrameSize * 10000000ULL
++                               / strmh->cur_ctrl.dwFrameInterval;
++      size_t rate = (size_t) (bytes_per_sec * 5 / 4 / 8000) + 64;
++      if (rate < need_bytes) need_bytes = rate;
++    }
++    memset(&nvdiag, 0, sizeof nvdiag);
++    NVDIAG("negotiated: format=%u frame=%u interval=%u dwMaxVideoFrameSize=%u dwMaxPayloadTransferSize=%u "
++           "num_altsetting=%d need=%zu B/interval ceiling=%d force_alt=%d",
++           strmh->cur_ctrl.bFormatIndex, strmh->cur_ctrl.bFrameIndex, strmh->cur_ctrl.dwFrameInterval,
++           strmh->cur_ctrl.dwMaxVideoFrameSize, strmh->cur_ctrl.dwMaxPayloadTransferSize,
++           interface->num_altsetting, need_bytes, max_bpi, force_alt);
++
++    /* Walk all altsettings (sizes increase): remember the first that fits under the ceiling
++     * and the largest one under the ceiling as a fallback. */
++    int pick_idx = -1, fallback_idx = -1;
++    size_t pick_bytes = 0, fallback_bytes = 0;
+     for (alt_idx = 0; alt_idx < interface->num_altsetting; alt_idx++) {
+       altsetting = interface->altsetting + alt_idx;
+       endpoint_bytes_per_packet = 0;
+@@ -1237,6 +1328,10 @@ uvc_error_t uvc_stream_start(
+         libusb_get_ss_endpoint_companion_descriptor(NULL, endpoint, &ep_comp);
+         if (ep_comp)
+         {
++          NVDIAG("alt idx=%d bAlt=%d ep=0x%02x wMaxPacketSize=%u bMaxBurst=%u mult=%u wBytesPerInterval=%u bInterval=%u",
++                 alt_idx, altsetting->bAlternateSetting, endpoint->bEndpointAddress,
++                 endpoint->wMaxPacketSize, ep_comp->bMaxBurst, (ep_comp->bmAttributes & 3) + 1,
++                 ep_comp->wBytesPerInterval, endpoint->bInterval);
+           endpoint_bytes_per_packet = ep_comp->wBytesPerInterval;
+           libusb_free_ss_endpoint_companion_descriptor(ep_comp);
+           break;
+@@ -1258,26 +1353,50 @@ uvc_error_t uvc_stream_start(
+       if (endpoint_bytes_per_packet == 0)
+         continue;
+ 
+-      if (endpoint_bytes_per_packet >= config_bytes_per_packet) {
+-        /* Transfers will be at most one frame long: Divide the maximum frame size
+-         * by the size of the endpoint and round up */
+-        packets_per_transfer = (ctrl->dwMaxVideoFrameSize +
+-                                endpoint_bytes_per_packet - 1) / endpoint_bytes_per_packet;
+-
+-        /* But keep a reasonable limit: Otherwise we start dropping data */
+-        if (packets_per_transfer > LIBUVC_PACKETS_PER_TRANSFER_MAX)
+-          packets_per_transfer = LIBUVC_PACKETS_PER_TRANSFER_MAX;
+-        
+-        total_transfer_size = packets_per_transfer * endpoint_bytes_per_packet;
+-        break;
++      if (force_alt) {
++        if (altsetting->bAlternateSetting == force_alt) {
++          pick_idx = alt_idx; pick_bytes = endpoint_bytes_per_packet;
++        }
++        continue;
++      }
++      if (max_bpi > 0 && endpoint_bytes_per_packet > (size_t) max_bpi)
++        continue;
++      if (endpoint_bytes_per_packet > fallback_bytes) {
++        fallback_idx = alt_idx; fallback_bytes = endpoint_bytes_per_packet;
++      }
++      if (pick_idx < 0 && endpoint_bytes_per_packet >= need_bytes) {
++        pick_idx = alt_idx; pick_bytes = endpoint_bytes_per_packet;
+       }
+     }
++    if (pick_idx < 0 && !force_alt) {
++      pick_idx = fallback_idx; pick_bytes = fallback_bytes;
++      if (pick_idx >= 0)
++        NVDIAG("no altsetting under the ceiling covers %zu B/interval; using the largest (%zu B): "
++               "this mode will lose data", need_bytes, pick_bytes);
++    }
+ 
+     /* If we searched through all the altsettings and found nothing usable */
+-    if (alt_idx == interface->num_altsetting) {
++    if (pick_idx < 0) {
+       ret = UVC_ERROR_INVALID_MODE;
+       goto fail;
+     }
++    altsetting = interface->altsetting + pick_idx;
++    endpoint_bytes_per_packet = pick_bytes;
++
++    /* Transfers will be at most one frame long: Divide the maximum frame size
++     * by the size of the endpoint and round up */
++    packets_per_transfer = (ctrl->dwMaxVideoFrameSize +
++                            endpoint_bytes_per_packet - 1) / endpoint_bytes_per_packet;
++
++    /* But keep a reasonable limit: Otherwise we start dropping data */
++    if (packets_per_transfer > LIBUVC_PACKETS_PER_TRANSFER_MAX)
++      packets_per_transfer = LIBUVC_PACKETS_PER_TRANSFER_MAX;
++
++    total_transfer_size = packets_per_transfer * endpoint_bytes_per_packet;
++
++    NVDIAG("chosen bAlt=%d bytes/interval=%zu packets/transfer=%zu transfer=%zu B x %d transfers",
++           altsetting->bAlternateSetting, endpoint_bytes_per_packet, packets_per_transfer,
++           total_transfer_size, LIBUVC_NUM_TRANSFER_BUFS);
+ 
+     /* Select the altsetting */
+     ret = libusb_set_interface_alt_setting(strmh->devh->usb_devh,

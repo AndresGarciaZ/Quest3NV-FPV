@@ -1,0 +1,6 @@
+[submodule "android/nvuvc/src/main/cpp/third_party/libusb"]
+	path = android/nvuvc/src/main/cpp/third_party/libusb
+	url = https://github.com/libusb/libusb.git
+[submodule "android/nvuvc/src/main/cpp/third_party/libuvc"]
+	path = android/nvuvc/src/main/cpp/third_party/libuvc
+	url = https://github.com/libuvc/libuvc.git
