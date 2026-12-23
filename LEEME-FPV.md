@@ -46,7 +46,11 @@ Mando izquierdo (opcional): stick = ganancia digital y gamma; pulsar stick = com
    Hay que ejecutar `SetupScene` antes de `BuildApk`.
 
 ## Probado
-Con unas Quest y un receptor OTG genérico (chip MacroSilicon, USB 2), en la pantalla sin señal: 60 fps, `app=` entre 5 y 8 ms, grabación y límite oculto. Falta medir la latencia total.
+Con unas Quest y un receptor OTG genérico (chip MacroSilicon, USB 2): 60 fps, `app=` entre 5 y 8 ms, grabación, límite oculto e imagen del dron en la mesa. Falta medir la latencia total y probarla en vuelo.
+
+![Imagen del dron](docs/Media/fpv/drone-1.jpg)
+
+*Grabado con el protector de la cámara puesto; por eso se ve menos nítido.*
 
 ## Seguridad
 El límite queda oculto, también con el fondo negro: úsala **sentado**. Vuela con alguien que vea el dron directamente y mide antes la latencia de tu equipo.

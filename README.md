@@ -7,6 +7,16 @@ This is an unofficial, noncommercial modification of [Quest NV](https://github.c
 Quest NV contributors. All credit for the original app goes to them; please report problems with this edition here,
 not there. Instrucciones en español: [LEEME-FPV.md](LEEME-FPV.md).
 
+| Drone picture through the 5.8 GHz receiver | Another moment |
+|---|---|
+| <img src="docs/Media/fpv/drone-1.jpg" width="400" alt="Drone camera picture with flight data overlay"> | <img src="docs/Media/fpv/drone-2.jpg" width="400" alt="Drone camera picture with flight data overlay"> |
+
+*Recorded on the bench with the camera's protective cover still on, so the picture is less sharp than normal.*
+
+<img src="docs/Media/fpv/headset-black-background.png" width="600" alt="View in the headset: blue no-signal screen on a black background, recording, 60 fps">
+
+*In the headset: black background, recording, 60 fps received. The blue picture is the receiver's no-signal screen.*
+
 ### What this edition changes
 
 - **Colour** picture instead of black and white.
@@ -34,8 +44,8 @@ not there. Instrucciones en español: [LEEME-FPV.md](LEEME-FPV.md).
 ### Tested so far
 
 One Quest headset and one generic MacroSilicon "OTG" 5.8 GHz receiver over USB 2: 60 fps received, 5 to 8 ms `app=`,
-recording and hidden boundary working. Tested on the receiver's no-signal screen; **total latency has not been measured**
-and other receivers are untested.
+recording and hidden boundary working, with a drone picture on the bench. **Not flown yet, total latency has not been
+measured** and other receivers are untested.
 
 > **Safety.** The boundary is hidden, also with a black background: use it **seated**. Follow your local rules, keep a
 > spotter with direct sight of the drone, and measure the latency of your own setup before flying with it. The Meta
