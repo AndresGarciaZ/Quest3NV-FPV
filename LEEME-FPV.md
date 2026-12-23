@@ -47,8 +47,22 @@ Mando izquierdo (opcional): stick = ganancia digital y gamma; pulsar stick = com
 3. Aplicar `scripts/apply-patches.ps1` y seguir "Building from source" del [README](README.md).
    Hay que ejecutar `SetupScene` antes de `BuildApk`.
 
+## Receptor usado
+**Shentu (深图智慧) UVC OTG de 5,8 GHz y 72 canales**, vendido como EWRF / SLONWAKE: [ficha en AliExpress](https://es.aliexpress.com/item/1005006130961144.html). Sin patrocinio ni enlace de afiliado.
+
+| | Según el vendedor | Visto con esta app |
+|---|---|---|
+| Vídeo por USB | 720x480 a 30 fps (otra imagen dice 720p) | 720x480 MJPEG, **60 fps recibidos** |
+| Retraso por USB | unos 100 ms | total sin medir |
+| Canales | 72 (el texto también dice 48), búsqueda automática | funciona con un dron analógico |
+| Audio | el título dice que sí, la imagen que no | solo ruido; la app lo silencia |
+| Conexión | Micro USB, cable USB-C incluido, 5 V / 320 mA | alimentado por las gafas |
+| Tamaño y peso | 52 x 31 x 6 mm, 20 g con antena | |
+
+En el receptor: **botón izquierdo** = grupo de canales (A-L); mantenerlo pulsado = **búsqueda automática**. **Botón derecho** = canal (1-8). El vendedor puede cambiar el hardware sin avisar.
+
 ## Qué se ha probado
-Una persona, con unas Quest y un receptor OTG genérico de 5,8 GHz (chip MacroSilicon, USB 2, dron analógico NTSC).
+Una persona, con unas **Meta Quest 3S**, un dron analógico y el [receptor de arriba](#receptor-usado).
 
 | Funciona en las gafas | Detalle |
 |---|---|
@@ -67,7 +81,7 @@ Una persona, con unas Quest y un receptor OTG genérico de 5,8 GHz (chip MacroSi
 | **Volar con ella** |
 | **Latencia total**, de la cámara del dron al ojo (el receptor se anuncia con unos 100 ms) |
 | Grabaciones de más de 2 minutos, que se reparten en varios archivos |
-| Otros receptores, modelos de gafas, cámaras PAL y sistemas digitales |
+| Quest 3, otros receptores, cámaras PAL y sistemas digitales |
 | Paso automático a 720x576 / 720p, y YUY2 sin comprimir |
 | Ganancia, exposición y ganancia automática: este receptor no tiene control de ganancia |
 | Desconectar y reconectar el receptor durante el uso |

@@ -1,6 +1,6 @@
 # Quest NV, FPV edition
 
-Watch an analog FPV drone on a **Meta Quest 3**: plug a USB (UVC) 5.8 GHz receiver or capture card into the headset
+Watch an analog FPV drone on a **Meta Quest 3S** (Quest 3 not tested yet): plug a USB (UVC) 5.8 GHz receiver or capture card into the headset
 and the picture stays centred in front of your eyes, wherever you look. No PC needed.
 
 This is an unofficial, noncommercial modification of [Quest NV](https://github.com/KaiSuomi-hub/Quest3NV) 0.4.0 by the
@@ -53,9 +53,26 @@ plug in the receiver.
 Settings are saved when you leave the app. The full list, with the optional left-controller extras, is in
 [LEEME-FPV.md](LEEME-FPV.md) (Spanish).
 
+## Receiver used
+
+**Shentu (深图智慧) 5.8 GHz 72CH UVC OTG receiver**, sold as EWRF / SLONWAKE:
+[AliExpress listing](https://es.aliexpress.com/item/1005006130961144.html). Not sponsored, no affiliate link.
+
+| | Seller says | Seen with this app |
+|---|---|---|
+| Video over USB | 720x480 at 30 fps (another picture says 720p) | 720x480 MJPEG, **60 fps received** |
+| Delay over USB | about 100 ms | total not measured |
+| Channels | 72 (the listing text also says 48), auto search | works with an analog drone |
+| Audio | title says yes, product picture says no | only noise, so the app silences it |
+| Connection | Micro USB, USB-C cable included, 5 V / 320 mA | powered by the headset |
+| Size, weight | 52 x 31 x 6 mm, 20 g with antenna | |
+
+On the receiver: **left button** = channel group (A-L), hold it to **search automatically**; **right button** = channel (1-8).
+The seller may change the hardware without notice, so another unit can behave differently.
+
 ## What has been tested
 
-By one person, with one Quest headset and one generic MacroSilicon "OTG" 5.8 GHz receiver (USB 2, analog NTSC drone).
+By one person, with one **Meta Quest 3S**, one analog drone and the [receiver below](#receiver-used).
 
 | Seen working in the headset | Details |
 |---|---|
@@ -74,7 +91,7 @@ By one person, with one Quest headset and one generic MacroSilicon "OTG" 5.8 GHz
 | **Flying with it** |
 | **Total latency**, from drone camera to eye (the receiver was sold as about 100 ms) |
 | Recordings longer than 2 minutes, which are split into several files |
-| Other receivers, headset models, PAL cameras and digital systems |
+| Quest 3, other receivers, PAL cameras and digital systems |
 | Fallback to 720x576 / 720p, and uncompressed YUY2 |
 | Camera gain, exposure and auto gain: this receiver has no gain control |
 | Unplugging and reconnecting during use |
