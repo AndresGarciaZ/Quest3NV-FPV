@@ -62,13 +62,22 @@ Settings are saved when you leave the app. The full list, with the optional left
 |---|---|---|
 | Video over USB | 720x480 at 30 fps (another picture says 720p) | 720x480 MJPEG, **60 fps received** |
 | Delay over USB | about 100 ms | total not measured |
-| Channels | 72 (the listing text also says 48), auto search | works with an analog drone |
-| Audio | title says yes, product picture says no | only noise, so the app silences it |
+| Channels | 72 (bands A-L, channels 1-8), auto search | works with an analog drone |
+| Audio | no audio output | only noise, so the app silences it |
+| Sensitivity | up to -95 dBm | not measured |
+| Antenna | SMA connector, one antenna included | |
+| Analog output | CVBS on the small connector (yellow video, red 5 V, black ground), no added delay | not used |
 | Connection | Micro USB, USB-C cable included, 5 V / 320 mA | powered by the headset |
 | Size, weight | 52 x 31 x 6 mm, 20 g with antenna | |
 
 On the receiver: **left button** = channel group (A-L), hold it to **search automatically**; **right button** = channel (1-8).
-The seller may change the hardware without notice, so another unit can behave differently.
+
+- **Check the version before buying.** The same listing also shows an older one: 56 channels, 270 mA, with an audio wire.
+  This page is about the 72-channel one.
+- **Snow in the picture means the signal is getting weak: turn back.** The seller warns that the picture can go black
+  when the signal is too poor.
+- **Black or blue picture while changing channel:** go on to the next channel or use the automatic search.
+- The seller asks for an Android device with USB OTG (not Apple). The Quest 3S works, although it is not mentioned there.
 
 ## What has been tested
 

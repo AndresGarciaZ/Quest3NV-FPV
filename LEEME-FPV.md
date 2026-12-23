@@ -54,12 +54,20 @@ Mando izquierdo (opcional): stick = ganancia digital y gamma; pulsar stick = com
 |---|---|---|
 | Vídeo por USB | 720x480 a 30 fps (otra imagen dice 720p) | 720x480 MJPEG, **60 fps recibidos** |
 | Retraso por USB | unos 100 ms | total sin medir |
-| Canales | 72 (el texto también dice 48), búsqueda automática | funciona con un dron analógico |
-| Audio | el título dice que sí, la imagen que no | solo ruido; la app lo silencia |
+| Canales | 72 (bandas A-L, canales 1-8), búsqueda automática | funciona con un dron analógico |
+| Audio | sin salida de audio | solo ruido; la app lo silencia |
+| Sensibilidad | hasta -95 dBm | sin medir |
+| Antena | conector SMA, una antena incluida | |
+| Salida analógica | CVBS en el conector pequeño (amarillo vídeo, rojo 5 V, negro masa), sin retraso añadido | sin usar |
 | Conexión | Micro USB, cable USB-C incluido, 5 V / 320 mA | alimentado por las gafas |
 | Tamaño y peso | 52 x 31 x 6 mm, 20 g con antena | |
 
-En el receptor: **botón izquierdo** = grupo de canales (A-L); mantenerlo pulsado = **búsqueda automática**. **Botón derecho** = canal (1-8). El vendedor puede cambiar el hardware sin avisar.
+En el receptor: **botón izquierdo** = grupo de canales (A-L); mantenerlo pulsado = **búsqueda automática**. **Botón derecho** = canal (1-8).
+
+- **Comprueba la versión antes de comprar.** El mismo anuncio enseña otra más antigua: 56 canales, 270 mA y con cable de audio. Esta página habla de la de 72 canales.
+- **Si aparece nieve en la imagen, la señal se está debilitando: vuelve.** El vendedor avisa de que la imagen puede quedarse en negro cuando la señal es muy mala.
+- **Imagen negra o azul al cambiar de canal:** pasa al siguiente o usa la búsqueda automática.
+- El vendedor pide un dispositivo Android con USB OTG (no Apple). Con las Quest 3S funciona, aunque no las menciona.
 
 ## Qué se ha probado
 Una persona, con unas **Meta Quest 3S**, un dron analógico y el [receptor de arriba](#receptor-usado).
