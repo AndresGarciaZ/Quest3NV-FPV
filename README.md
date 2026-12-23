@@ -53,6 +53,15 @@ plug in the receiver.
 Settings are saved when you leave the app. The full list, with the optional left-controller extras, is in
 [LEEME-FPV.md](LEEME-FPV.md) (Spanish).
 
+## What you need
+
+| Meta Quest 3S | 5.8 GHz UVC receiver |
+|---|---|
+| <img src="docs/Media/fpv/meta-quest-3s.jpg" width="400" alt="Meta Quest 3S headset with its two controllers"> | <img src="docs/Media/fpv/receiver.svg" width="400" alt="Labelled drawing of the receiver: antenna, SMA connector, two buttons, analog video output and Micro USB"> |
+| Two groups of three round cameras on the front | Small black board, two buttons, white 深图智慧 logo. [Photos in the listing](https://es.aliexpress.com/item/1005006130961144.html) |
+
+*Headset photo: [Meta Quest 3S Display Unit](https://commons.wikimedia.org/wiki/File:Meta_Quest_3S_Display_Unit.jpg) by WiiBoi, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), resized. Receiver: own drawing.*
+
 ## Receiver used
 
 **Shentu (深图智慧) 5.8 GHz 72CH UVC OTG receiver**, sold as EWRF / SLONWAKE:

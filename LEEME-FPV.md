@@ -47,6 +47,15 @@ Mando izquierdo (opcional): stick = ganancia digital y gamma; pulsar stick = com
 3. Aplicar `scripts/apply-patches.ps1` y seguir "Building from source" del [README](README.md).
    Hay que ejecutar `SetupScene` antes de `BuildApk`.
 
+## Qué necesitas
+
+| Meta Quest 3S | Receptor UVC de 5,8 GHz |
+|---|---|
+| <img src="docs/Media/fpv/meta-quest-3s.jpg" width="400" alt="Meta Quest 3S con sus dos mandos"> | <img src="docs/Media/fpv/receiver.svg" width="400" alt="Dibujo del receptor con sus partes señaladas"> |
+| Dos grupos de tres cámaras redondas en el frontal | Placa negra pequeña con dos botones y el logo blanco 深图智慧. [Fotos en el anuncio](https://es.aliexpress.com/item/1005006130961144.html) |
+
+*Foto de las gafas: [Meta Quest 3S Display Unit](https://commons.wikimedia.org/wiki/File:Meta_Quest_3S_Display_Unit.jpg), de WiiBoi, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reducida. Receptor: dibujo propio.*
+
 ## Receptor usado
 **Shentu (深图智慧) UVC OTG de 5,8 GHz y 72 canales**, vendido como EWRF / SLONWAKE: [ficha en AliExpress](https://es.aliexpress.com/item/1005006130961144.html). Sin patrocinio ni enlace de afiliado.
 

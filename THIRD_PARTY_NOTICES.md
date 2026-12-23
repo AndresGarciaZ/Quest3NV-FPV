@@ -15,3 +15,8 @@ the source.
 
 Prior art used for design only (no code copied): **[InfiRay P2 Pro thermal camera viewer](https://github.com/rotorB/infiray-p2-pro-thermal-camera-viewer)** by rotorB (its README says
 "use and modify as needed").
+
+## Pictures in the documentation
+
+`docs/Media/fpv/meta-quest-3s.jpg`: "Meta Quest 3S Display Unit" by WiiBoi, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), resized.
+Source: https://commons.wikimedia.org/wiki/File:Meta_Quest_3S_Display_Unit.jpg

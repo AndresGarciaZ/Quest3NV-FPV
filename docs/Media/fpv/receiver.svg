@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" font-family="Arial, Helvetica, sans-serif">
+<title>5.8 GHz 72CH UVC OTG receiver, labelled drawing</title>
+<rect width="900" height="560" rx="14" fill="#f6f8fa"/>
+<g stroke="#444" stroke-width="2">
+<rect x="411" y="14" width="26" height="92" rx="10" fill="#1b1b1b"/>
+<rect x="404" y="100" width="40" height="26" rx="4" fill="#2b2b2b"/>
+<rect x="410" y="126" width="28" height="22" fill="#d9a93a"/>
+</g>
+<rect x="334" y="152" width="232" height="350" rx="8" fill="#5a4a22"/>
+<rect x="340" y="146" width="220" height="346" rx="10" fill="#17181a" stroke="#000" stroke-width="2"/>
+<g fill="#3a3c40" stroke="#777" stroke-width="2"><circle cx="360" cy="166" r="9"/><circle cx="540" cy="166" r="9"/><circle cx="360" cy="472" r="9"/><circle cx="540" cy="472" r="9"/></g>
+<rect x="372" y="200" width="156" height="120" rx="4" fill="#232529"/>
+<text x="450" y="252" fill="#fff" font-size="21" font-weight="bold" text-anchor="middle">5.8 GHz</text>
+<text x="450" y="282" fill="#fff" font-size="21" font-weight="bold" text-anchor="middle">72CH UVC</text>
+<g fill="#050505" stroke="#8a8d93" stroke-width="3"><circle cx="376" cy="394" r="15"/><circle cx="524" cy="394" r="15"/></g>
+<rect x="374" y="486" width="58" height="24" rx="2" fill="#efe9d6" stroke="#555" stroke-width="2"/>
+<path d="M468 488h64v12l-9 10h-46l-9-10z" fill="#c9ccd1" stroke="#444" stroke-width="2"/>
+<g fill="none" stroke="#0969da" stroke-width="3"><path d="M361 394H262"/><path d="M539 394H638"/><path d="M374 498H262"/><path d="M532 498H638"/><path d="M437 60H638"/><path d="M438 137H638"/></g>
+<g fill="#1f2328" font-size="19">
+<g text-anchor="end"><text x="252" y="380" font-weight="bold">Left button</text><text x="252" y="404">press: band A-L</text><text x="252" y="428">hold: auto search</text>
+<text x="252" y="490" font-weight="bold">Analog video out</text><text x="252" y="514">CVBS, 5 V, GND</text></g>
+<text x="648" y="390" font-weight="bold">Right button</text><text x="648" y="414">press: channel 1-8</text>
+<text x="648" y="494" font-weight="bold">Micro USB</text><text x="648" y="518">to the headset</text>
+<text x="648" y="66" font-weight="bold">Antenna</text><text x="648" y="143" font-weight="bold">SMA connector</text></g>
+<text x="24" y="40" fill="#59636e" font-size="16">52 x 31 x 6 mm</text><text x="24" y="62" fill="#59636e" font-size="16">Drawing, not to scale</text>
+</svg>
