@@ -186,10 +186,11 @@ namespace NV.Tests
         [Test]
         public void FrameRateCyclesThirtyTwentyTen()
         {
+            Assert.AreEqual(30, NvControlsLogic.NextFrameRate(60));
             Assert.AreEqual(20, NvControlsLogic.NextFrameRate(30));
             Assert.AreEqual(10, NvControlsLogic.NextFrameRate(20));
-            Assert.AreEqual(30, NvControlsLogic.NextFrameRate(10));
-            Assert.AreEqual(30, NvControlsLogic.NextFrameRate(15));   // unknown saved value
+            Assert.AreEqual(60, NvControlsLogic.NextFrameRate(10));
+            Assert.AreEqual(60, NvControlsLogic.NextFrameRate(15));   // unknown saved value
         }
 
         [Test]
@@ -226,7 +227,7 @@ namespace NV.Tests
             var s = new NvSettings(prefix)
             {
                 auto = true, target = 0.45f, gainLimit = 77, expLimit = 500, dim = true,
-                fps = 20, offX = 1.3f, offY = -0.7f, hFov = 40f, vFov = 23f, bin = true, rotate180 = false,
+                fps = 20, offX = 1.3f, offY = -0.7f, hFov = 40f, vFov = 23f, bin = true, rotate180 = true,
             };
             s.Save();
             var r = new NvSettings(prefix);
@@ -238,7 +239,7 @@ namespace NV.Tests
             Assert.IsTrue(r.dim);
             Assert.AreEqual(20, r.fps);
             Assert.IsTrue(r.bin);
-            Assert.IsFalse(r.rotate180);
+            Assert.IsTrue(r.rotate180);
             Assert.AreEqual(1.3f, r.offX, 1e-5f);
             Assert.AreEqual(-0.7f, r.offY, 1e-5f);
             r.DeleteAll();
@@ -252,8 +253,8 @@ namespace NV.Tests
             s.Load();
             Assert.IsFalse(s.auto);
             Assert.IsFalse(s.dim);
-            Assert.AreEqual(30, s.fps);
-            Assert.IsTrue(s.rotate180);        // camera is mounted upside down
+            Assert.AreEqual(60, s.fps);
+            Assert.IsFalse(s.rotate180);       // a capture card's picture is already upright
             Assert.AreEqual(0, s.gainLimit);   // 0 = camera maximum
             Assert.AreEqual(0, s.expLimit);    // 0 = one frame
             Assert.AreEqual(0f, s.offX);

@@ -6,13 +6,13 @@
  *   libusb  -> libuvc assembles a whole frame from USB packets
  *           -> on_frame()      : reject incomplete frames, decode MJPEG if needed
  *           -> NvCamera.onNativeFrame(ts, dropped)       [C calls Kotlin]
- *                -> FrameSlot.write { buf -> copyLuma(buf) }
- *                     -> NvUvcNative.copyLuma()          [Kotlin calls C]
- *                        writes the Y bytes straight into FrameSlot's back buffer
+ *                -> FrameSlot.write { buf -> copyRgba(buf) }
+ *                     -> NvUvcNative.copyRgba()          [Kotlin calls C]
+ *                        writes RGBA pixels straight into FrameSlot's back buffer
  *
- * Why the round trip: FrameSlot (Kotlin) owns the buffers, but extracting 2 million
- * luma bytes is ~10x faster in C than in a Kotlin loop, and every millisecond here
- * is added latency. LumaExtractor.kt is the tested reference for the YUY2 loop below.
+ * Why the round trip: FrameSlot (Kotlin) owns the buffers, but converting the pixels
+ * is much faster in C than in a Kotlin loop, and every millisecond here is added
+ * latency. The YUY2 conversion lives in yuy2_rgba.h.
  *
  * Kotlin holds a native "handle": the nv_cam pointer cast to a Java long.
  */
@@ -26,6 +26,9 @@
 
 #include <libusb.h>
 #include <libuvc/libuvc.h>
+
+#include "yuy2_rgba.h"
+#include "rgba_yuv.h"
 
 #define TAG "nvuvc"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -45,7 +48,7 @@ typedef struct {
     int format, width, height;
 
     /* The frame being delivered. Valid only while onNativeFrame runs, so
-     * copyLuma() may read it; NULL otherwise. Only the callback thread touches it. */
+     * copyRgba() may read it; NULL otherwise. Only the callback thread touches it. */
     const uvc_frame_t *cur;
 
     /* MJPEG only: frame decoded to RGBA, reused every frame. */
@@ -263,34 +266,47 @@ Java_com_nv_uvc_NvUvcNative_start(JNIEnv *env, jclass clazz, jlong h, jint width
     return 0;
 }
 
-/* Called from inside onNativeFrame: write the current frame's luma into dst. */
+/* Called from inside onNativeFrame: write the current frame as RGBA into dst. */
 JNIEXPORT jboolean JNICALL
-Java_com_nv_uvc_NvUvcNative_copyLuma(JNIEnv *env, jclass clazz, jlong h, jbyteArray dst) {
+Java_com_nv_uvc_NvUvcNative_copyRgba(JNIEnv *env, jclass clazz, jlong h, jbyteArray dst) {
     (void) clazz;
     nv_cam *cam = CAM(h);
     const uvc_frame_t *f = cam->cur;
     const int w = cam->width, ht = cam->height;
-    if (!f || (*env)->GetArrayLength(env, dst) < w * ht) return JNI_FALSE;
+    if (!f || (*env)->GetArrayLength(env, dst) < w * ht * 4) return JNI_FALSE;
 
     /* "Critical" = direct access to the Java array without a copy. Keep it short
      * and make no other JNI calls until it is released. */
     uint8_t *d = (*env)->GetPrimitiveArrayCritical(env, dst, NULL);
     if (!d) return JNI_FALSE;
     if (cam->format == FMT_YUY2) {
-        const uint8_t *src = f->data;
-        for (int y = 0; y < ht; y++) {          /* same loop as LumaExtractor.yuy2ToY */
-            const uint8_t *row = src + (size_t) y * f->step;
-            uint8_t *out = d + (size_t) y * w;
-            for (int x = 0; x < w; x++) out[x] = row[2 * x];
-        }
-    } else {
-        for (int y = 0; y < ht; y++) {          /* mono sensor: R = G = B, take G */
-            const uint8_t *row = cam->rgba + (size_t) y * cam->rgba_stride;
-            uint8_t *out = d + (size_t) y * w;
-            for (int x = 0; x < w; x++) out[x] = row[4 * x + 1];
-        }
+        yuy2_to_rgba(f->data, f->step, w, ht, d);
+    } else {                                    /* MJPEG: already decoded to RGBA */
+        for (int y = 0; y < ht; y++)
+            memcpy(d + (size_t) y * w * 4, cam->rgba + (size_t) y * cam->rgba_stride, (size_t) w * 4);
     }
     (*env)->ReleasePrimitiveArrayCritical(env, dst, d, 0);
+    return JNI_TRUE;
+}
+
+/* Recorder thread: convert a direct RGBA buffer into the encoder's input planes. */
+JNIEXPORT jboolean JNICALL
+Java_com_nv_uvc_NvUvcNative_rgbaToYuv(JNIEnv *env, jclass clazz, jobject rgba, jint w, jint h,
+                                      jobject yb, jint y_stride, jobject ub, jobject vb,
+                                      jint uv_stride, jint uv_pixel_stride) {
+    (void) clazz;
+    const uint8_t *src = (*env)->GetDirectBufferAddress(env, rgba);
+    uint8_t *y = (*env)->GetDirectBufferAddress(env, yb);
+    uint8_t *u = (*env)->GetDirectBufferAddress(env, ub);
+    uint8_t *v = (*env)->GetDirectBufferAddress(env, vb);
+    if (!src || !y || !u || !v || w <= 0 || h <= 0 || (w & 1) || (h & 1)) return JNI_FALSE;
+    /* The last chroma row may end right after its last sample. */
+    const jlong uv_need = (jlong) uv_stride * (h / 2 - 1) + (jlong) uv_pixel_stride * (w / 2 - 1) + 1;
+    if ((*env)->GetDirectBufferCapacity(env, rgba) < (jlong) w * h * 4 ||
+        (*env)->GetDirectBufferCapacity(env, yb) < (jlong) y_stride * (h - 1) + w ||
+        (*env)->GetDirectBufferCapacity(env, ub) < uv_need ||
+        (*env)->GetDirectBufferCapacity(env, vb) < uv_need) return JNI_FALSE;
+    rgba_to_yuv420(src, w, h, y, y_stride, u, v, uv_stride, uv_pixel_stride);
     return JNI_TRUE;
 }
 

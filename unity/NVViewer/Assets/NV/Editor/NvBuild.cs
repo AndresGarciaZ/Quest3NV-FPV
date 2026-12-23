@@ -16,7 +16,7 @@ namespace NV.EditorTools
     {
         public const string ScenePath = "Assets/NV/NVViewer.unity";
         /// <summary>APK name carries the version (NvVersion.Current), e.g. Builds/NVViewer-0.2.0.apk.</summary>
-        public static string ApkPath => $"Builds/NVViewer-{NvVersion.Current}.apk";
+        public static string ApkPath => $"Builds/NVViewer-FPV-{NvVersion.Current}.apk";
         const string ShaderName = "NV/Mono";
         // Meta XR Core SDK's head-tracked camera rig: TrackingSpace/CenterEyeAnchor is the eye camera.
         const string RigPrefab = "Packages/com.meta.xr.sdk.core/Prefabs/OVRCameraRig.prefab";
@@ -97,9 +97,9 @@ namespace NV.EditorTools
         static void ApplyPlayerSettings()
         {
             var android = NamedBuildTarget.Android;
-            PlayerSettings.SetApplicationIdentifier(android, "com.nv.viewer");
+            PlayerSettings.SetApplicationIdentifier(android, "com.nv.viewer.fpv");
             // Version in the app name, so the Quest library shows which build is installed.
-            PlayerSettings.productName = "NV Viewer " + NvVersion.Current;
+            PlayerSettings.productName = "NV Viewer FPV " + NvVersion.Current;
             PlayerSettings.bundleVersion = NvVersion.Current;
             PlayerSettings.Android.bundleVersionCode = NvVersion.Code(NvVersion.Current);
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
@@ -128,6 +128,10 @@ namespace NV.EditorTools
             if (support == null || enabled == null) Fail("Passthrough fields not found in " + path);
             if (support.intValue == 0) support.intValue = 1;
             enabled.boolValue = true;
+            // Adds the BOUNDARY_VISIBILITY permission, so NvPassthrough may hide the boundary.
+            var boundary = so.FindProperty("boundaryVisibilitySupport");
+            if (boundary == null) Fail("boundaryVisibilitySupport not found in " + path);
+            boundary.intValue = 1;
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(cfg);
             AssetDatabase.SaveAssets();

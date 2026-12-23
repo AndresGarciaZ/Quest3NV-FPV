@@ -1,3 +1,60 @@
+# Quest NV, FPV edition
+
+Watch an analog FPV drone on a **Meta Quest 3**: plug a USB (UVC) 5.8 GHz receiver or capture card into the headset
+and the picture stays centred in front of your eyes, wherever you look. No PC needed.
+
+This is an unofficial, noncommercial modification of [Quest NV](https://github.com/KaiSuomi-hub/Quest3NV) 0.4.0 by the
+Quest NV contributors. All credit for the original app goes to them; please report problems with this edition here,
+not there. Instrucciones en español: [LEEME-FPV.md](LEEME-FPV.md).
+
+### What this edition changes
+
+- **Colour** picture instead of black and white.
+- **720x480 MJPEG at 60 fps** by default, which fits USB 2 receivers. Falls back to 720x576 or 720p at 60 fps.
+- **Recording** of the drone picture only (H.264, no sound) to `Movies/QuestFPV`, in 2-minute files.
+- **Right controller only**: everything needed in flight is on it.
+- Black background or adjustable passthrough, resizable picture, one-press reset.
+- Lower latency path and an on-screen `app=` figure: time from the USB frame arriving to the app picking it up.
+- Asks the headset to hide the boundary, and silences the receiver's USB audio.
+
+### Controls (right controller)
+
+| Control | Action |
+|---|---|
+| B | Start / stop recording |
+| A | Hide the data and lock the controls / unlock |
+| Stick up/down | Picture size |
+| Stick left/right | Darken / brighten the surroundings |
+| Stick click | Black background / surroundings |
+| Hold stick click 1 s | Reset position, size, rotation, digital gain and 60 fps |
+| Grip + stick, grip + click | Move the picture, centre it |
+| Trigger + stick | Brightness (camera gain / exposure, if the device has them) |
+| Trigger + click | Frame rate 60 / 30 / 20 / 10 |
+
+### Tested so far
+
+One Quest headset and one generic MacroSilicon "OTG" 5.8 GHz receiver over USB 2: 60 fps received, 5 to 8 ms `app=`,
+recording and hidden boundary working. Tested on the receiver's no-signal screen; **total latency has not been measured**
+and other receivers are untested.
+
+> **Safety.** The boundary is hidden, also with a black background: use it **seated**. Follow your local rules, keep a
+> spotter with direct sight of the drone, and measure the latency of your own setup before flying with it. The Meta
+> button opens the system menu and can interrupt the picture.
+
+### Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE), like the original: free to use, change and share, **not to sell**.
+
+### Building
+
+As described in [Building from source](#building-from-source) below, after
+`git submodule update --init` and `scripts/apply-patches`. Run `SetupScene` before `BuildApk`.
+
+---
+
+*The original Quest NV README follows. Its controls, video modes, download link and version numbers describe the original
+app, not this edition.*
+
 # Quest NV: night-vision and thermal AR for Meta Quest 3
 
 An open, sideloaded Quest 3 app that turns a USB camera into **head-worn night vision** (and, next, **thermal

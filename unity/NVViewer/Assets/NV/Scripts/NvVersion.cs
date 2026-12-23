@@ -7,7 +7,7 @@ namespace NV
     /// </summary>
     public static class NvVersion
     {
-        public const string Current = "0.4.0";
+        public const string Current = "0.6.3";
 
         /// <summary>Android versionCode: major·10000 + minor·100 + patch (0.1.0 → 100).</summary>
         public static int Code(string v)

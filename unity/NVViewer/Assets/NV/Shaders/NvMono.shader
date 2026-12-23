@@ -1,4 +1,5 @@
-// NV/Mono — draws a single-channel (R8) luma texture as greyscale.
+// NV/Mono — draws the RGBA camera texture in colour (FPV build; the name is kept so the
+// scene and material references stay valid).
 // Unlit and render-pipeline agnostic (plain vertex/fragment pass; URP runs it as
 // "SRPDefaultUnlit"). Stereo-instancing macros are REQUIRED on Quest: both eyes are
 // drawn in one instanced pass, and without them the quad appears in one eye only.
@@ -6,8 +7,8 @@ Shader "NV/Mono"
 {
     Properties
     {
-        _MainTex ("Luma (R8)", 2D) = "black" {}
-        _Gain    ("Digital gain", Range(0, 16)) = 1      // multiplies luma before the curve
+        _MainTex ("Camera (RGBA)", 2D) = "black" {}
+        _Gain    ("Digital gain", Range(0, 16)) = 1      // multiplies colour before the curve
         _Gamma   ("Gamma exponent", Range(0.2, 3)) = 1   // y^_Gamma: <1 lifts shadows
         _Invert  ("Invert (white-hot style)", Range(0, 1)) = 0
         _Bin     ("Noise filter (software binning)", Range(0, 1)) = 0
@@ -56,8 +57,7 @@ Shader "NV/Mono"
 
             fixed4 frag (v2f i) : SV_Target
             {
-                // Only .r carries data: the camera is mono and frames are uploaded as R8.
-                float y;
+                float3 y;
                 if (_Bin > 0.5)
                 {
                     // Software binning: four bilinear taps half a texel off-centre. Each tap
@@ -65,16 +65,16 @@ Shader "NV/Mono"
                     // weights: random noise drops ~2.7x for about one display pixel of blur
                     // (the display shows ~25 px/deg; the feed is ~50 px/deg, so little is lost).
                     float2 h = 0.5 * _MainTex_TexelSize.xy;
-                    y = 0.25 * (tex2D(_MainTex, i.uv + float2(-h.x, -h.y)).r
-                              + tex2D(_MainTex, i.uv + float2( h.x, -h.y)).r
-                              + tex2D(_MainTex, i.uv + float2(-h.x,  h.y)).r
-                              + tex2D(_MainTex, i.uv + float2( h.x,  h.y)).r);
+                    y = 0.25 * (tex2D(_MainTex, i.uv + float2(-h.x, -h.y)).rgb
+                              + tex2D(_MainTex, i.uv + float2( h.x, -h.y)).rgb
+                              + tex2D(_MainTex, i.uv + float2(-h.x,  h.y)).rgb
+                              + tex2D(_MainTex, i.uv + float2( h.x,  h.y)).rgb);
                 }
-                else y = tex2D(_MainTex, i.uv).r;
+                else y = tex2D(_MainTex, i.uv).rgb;
                 y = saturate(y * _Gain);
                 y = pow(y, _Gamma);
                 y = lerp(y, 1.0 - y, _Invert);
-                return fixed4(y, y, y, 1);
+                return fixed4(y, 1);
             }
             ENDCG
         }

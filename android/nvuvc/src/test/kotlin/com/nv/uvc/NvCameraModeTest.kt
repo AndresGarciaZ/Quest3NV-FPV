@@ -50,11 +50,10 @@ class NvCameraModeTest {
     // ---- MJPEG-first default (Ruling 2026-12-06: on Quest 3 the camera's YUY2
     // isochronous packets arrive nearly empty; MJPEG streams complete frames).
 
-    // 30 fps (Ruling 2026-12-06): decoding a 1080p JPEG takes ~20 ms on Quest 3, so at
-    // 60 fps the camera thread skipped ~25% of frames (48 fps); 30 fps leaves 33 ms per frame.
+    // FPV build: 720x480 at 60 fps, MJPEG (fits a USB 2 receiver).
     @Test
-    fun defaultModeIs1080p30Mjpeg() {
-        assertEquals(Mode(1920, 1080, 30, "MJPEG", true), NvCamera.DEFAULT_MODE)
+    fun defaultModeIs480p60Mjpeg() {
+        assertEquals(Mode(720, 480, 60, "MJPEG", true), NvCamera.DEFAULT_MODE)
     }
 
     @Test
@@ -64,7 +63,7 @@ class NvCameraModeTest {
             Mode(1920, 1080, 30, "YUY2", true),
             Mode(1920, 1080, 30, "MJPEG", true),
         )
-        assertEquals(supported[2], NvCamera.chooseMode(supported, NvCamera.DEFAULT_MODE))
+        assertEquals(supported[2], NvCamera.chooseMode(supported, Mode(1920, 1080, 30, "MJPEG", true)))
     }
 
     @Test
@@ -75,7 +74,33 @@ class NvCameraModeTest {
             Mode(1280, 720, 30, "MJPEG", true),
             Mode(1280, 720, 60, "MJPEG", true),
         )
-        assertEquals(Mode(1280, 720, 60, "MJPEG", true), NvCamera.chooseMode(supported, NvCamera.DEFAULT_MODE))
+        assertEquals(Mode(1280, 720, 60, "MJPEG", true),
+            NvCamera.chooseMode(supported, Mode(1920, 1080, 30, "MJPEG", true)))
+    }
+
+    @Test
+    fun sixtyFpsMjpegBeatsYuy2AtHalfTheRate() {
+        val supported = listOf(Mode(720, 480, 30, "YUY2", true), Mode(720, 480, 60, "MJPEG", true))
+        assertEquals(supported[1], NvCamera.chooseMode(supported, Mode(720, 480, 60, "YUY2", true)))
+    }
+
+    @Test
+    fun prefers576OverHdWhen480pMissing() {
+        val supported = listOf(Mode(1280, 720, 60, "MJPEG", false), Mode(720, 576, 25, "YUY2", false),
+            Mode(720, 576, 60, "MJPEG", false))
+        assertEquals(supported[2], NvCamera.chooseMode(supported, NvCamera.DEFAULT_MODE))
+    }
+
+    @Test
+    fun fallsBackTo720p60When480pMissing() {
+        val supported = listOf(Mode(1920, 1080, 60, "MJPEG", true), Mode(1280, 720, 60, "MJPEG", true))
+        assertEquals(supported[1], NvCamera.chooseMode(supported, NvCamera.DEFAULT_MODE))
+    }
+
+    @Test
+    fun takes50FpsWhen60Missing() {
+        val supported = listOf(Mode(720, 480, 30, "MJPEG", true), Mode(720, 480, 50, "MJPEG", true))
+        assertEquals(supported[1], NvCamera.chooseMode(supported, NvCamera.DEFAULT_MODE))
     }
 
     @Test
@@ -151,5 +176,15 @@ class NvCameraModeTest {
         val supported = listOf(Mode(1280, 720, 10, "YUY2", false), Mode(1280, 720, 30, "MJPEG", false))
         assertEquals(Mode(1280, 720, 30, "MJPEG", false),
             NvCamera.chooseMode(supported, Mode(1280, 720, 30, "YUY2", false)))
+    }
+
+    @Test fun prefers576At60Over480At30() {
+        val want = NvCamera.Mode(720, 480, 60, "MJPEG", usb3 = false)
+        val slow480 = want.copy(fps = 30)
+        val pal60 = want.copy(height = 576)
+        val hd60 = want.copy(width = 1280, height = 720)
+        assertEquals(pal60, NvCamera.chooseMode(listOf(slow480, hd60, pal60), want))
+        assertEquals(hd60, NvCamera.chooseMode(listOf(slow480, hd60), want))
+        assertEquals(slow480, NvCamera.chooseMode(listOf(slow480), want))
     }
 }

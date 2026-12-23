@@ -11,8 +11,8 @@ namespace NV
     /// objects beyond OVRCameraRig. The APK must declare passthrough support: NvBuild sets
     /// OculusProjectConfig "Passthrough Support" to Supported, which adds the manifest feature.
     ///
-    /// Opacity 0 hides the layer, which also pauses the passthrough cameras (saves power and keeps
-    /// the display dark for night use). In the dark, passthrough is dim and grainy anyway; the
+    /// Opacity 0 looks fully black but keeps the layer running, so the Quest boundary can stay
+    /// hidden. In the dark, passthrough is dim and grainy anyway; the
     /// headset needs no tracking for it.
     /// </summary>
     public class NvPassthrough : MonoBehaviour
@@ -25,6 +25,8 @@ namespace NV
         /// <summary>True once the passthrough system is running.</summary>
         public bool Running => OVRManager.IsInsightPassthroughInitialized();
         public float Opacity => opacity;
+        /// <summary>True while the system has agreed to hide the Quest boundary.</summary>
+        public bool BoundaryHidden => OVRManager.instance != null && OVRManager.instance.isBoundaryVisibilitySuppressed;
 
         void Start()
         {
@@ -48,6 +50,11 @@ namespace NV
 
         void Update()
         {
+            // The wearer asked for no Quest boundary in this app, with any background: it is flown
+            // seated. OVRManager sends the request; the system may still refuse (see BoundaryHidden).
+            if (Supported && OVRManager.instance != null)
+                OVRManager.instance.shouldBoundaryVisibilityBeSuppressed = true;
+
             // Checked once the runtime has had time to answer (it reports after initialisation).
             if (Supported && Time.frameCount == 120 && !OVRManager.IsInsightPassthroughSupported())
             {
@@ -56,7 +63,7 @@ namespace NV
             }
         }
 
-        /// <summary>0 = off (layer hidden, cameras paused) … 1 = full passthrough.</summary>
+        /// <summary>0 = black … 1 = full passthrough.</summary>
         public void SetOpacity(float value)
         {
             opacity = Mathf.Clamp01(value);
@@ -67,7 +74,9 @@ namespace NV
         {
             if (layer == null) return;
             layer.textureOpacity = opacity;
-            layer.hidden = opacity <= 0f;
+            // Never hidden, not even at opacity 0 (which looks fully black): the system only agrees
+            // to hide the boundary while a passthrough layer is running.
+            layer.hidden = false;
         }
     }
 }

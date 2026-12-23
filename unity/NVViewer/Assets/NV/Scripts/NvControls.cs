@@ -5,24 +5,31 @@ namespace NV
     /// <summary>
     /// Touch controller mapping (plan Task 5 + add-nv-auto-gain design D7):
     ///
-    ///   right stick ↑/↓            MAN: sensor gain        AUTO: brightness target
-    ///   right stick ←/→            MAN: exposure ladder    AUTO: (nothing)
-    ///   right GRIP + right stick   move the image (mount calibration, 0.1°, ±180° / ±90°);
-    ///                              + right stick CLICK = reset to centre
-    ///   right TRIGGER + right stick  ↑/↓ gain limit, ←/→ exposure limit
-    ///   left stick ↑/↓, ←/→        digital gain, gamma (shader)
-    ///   left GRIP + left stick     FOV trim (1:1 size)
-    ///   left stick CLICK           frame rate 30 → 20 → 10 fps (restarts the stream)
-    ///   left GRIP + left stick CLICK  rotate the picture 180° (saved; default on)
-    ///   left TRIGGER + left stick ↑/↓ passthrough opacity (0 = off … 1), around the picture
-    ///   left TRIGGER + left stick CLICK passthrough off / back to the last opacity
-    ///   right stick CLICK          low-light compensation on/off
-    ///   X  video mode 1080p MJPEG ⇄ 720p YUY2 (same fps; restarts the stream)
-    ///   B  auto gain on/off
-    ///   A  HUD on/off = controls unlocked/locked   Y  noise filter (2x2 binning, shader)   Menu  save
+    /// Everything needed to fly is on the RIGHT controller; the left one can stay switched off.
     ///
-    /// Lock: with the HUD hidden every control is ignored except A (show HUD = unlock) and
-    /// Menu (save), so a stray bump in the dark can't change the picture.
+    ///   right stick ↑/↓, ←/→       picture size, passthrough opacity (0 = off … 1)
+    ///   right stick CLICK          black background / back to the last passthrough opacity
+    ///   right stick HOLD 0.8 s     reset the picture: position, size, rotation, gain; 60 fps MJPEG
+    ///   B  start/stop recording (also while locked)
+    ///   A  HUD on/off = controls unlocked/locked
+    ///   right GRIP + stick         move the image (0.1°, ±180° / ±90°); + CLICK = back to centre
+    ///   right GRIP + B             video mode 480p YUY2 ⇄ 480p MJPEG (restarts the stream)
+    ///   right TRIGGER + stick      MAN: ↑/↓ sensor gain, ←/→ exposure   AUTO: ↑/↓ brightness target
+    ///   right TRIGGER + CLICK      frame rate 60 → 30 → 20 → 10 fps (restarts the stream)
+    ///   right TRIGGER + B          auto gain on/off
+    ///   right GRIP + TRIGGER + stick  ↑/↓ digital gain, ←/→ picture width only (16:9 or 4:3)
+    ///   right GRIP + TRIGGER + CLICK  rotate the picture 180°
+    ///
+    /// Optional extras on the left controller:
+    ///   left stick ↑/↓, ←/→        digital gain, gamma (shader); CLICK = low-light compensation
+    ///   left TRIGGER + stick       ↑/↓ gain limit, ←/→ exposure limit
+    ///   X  video mode   Y  noise filter (2x2 binning, shader)   Menu  save
+    ///
+    /// Buttons are read as RAW buttons on purpose: with only the right controller on, OVRInput's
+    /// virtual mapping turns it into the "primary" one, so its stick would act as the left stick.
+    ///
+    /// Lock: with the HUD hidden every control is ignored except A (show HUD = unlock), B (record)
+    /// and Menu (save), so a stray bump in the dark can't change the picture.
     ///
     /// Holding a stick repeats: first step at once, then after 0.4 s every 0.08 s.
     /// Everything persists via <see cref="NvSettings"/>; also saved when the app pauses.
@@ -43,19 +50,21 @@ namespace NV
         public NvSettings S { get; } = new NvSettings();
 
         const float StickOn = 0.6f, FirstRepeat = 0.4f, Repeat = 0.08f;
-        const float FovTrimDeg = 0.1f;
+        const float WidthTrimDeg = 0.5f;
         static readonly int GainId = Shader.PropertyToID("_Gain");
         static readonly int GammaId = Shader.PropertyToID("_Gamma");
         static readonly int InvertId = Shader.PropertyToID("_Invert");
         static readonly int BinId = Shader.PropertyToID("_Bin");
 
         readonly StickRepeat rightY = new(), rightX = new(), leftY = new(), leftX = new();
+        readonly TapHold rightStick = new();
         readonly NvAutoGain autoGain = new();
 
         // Camera facts, refreshed when streaming starts and after dim/fps changes (JNI is slow-ish).
         int camGainMin, camGainMax, camGainStep = 1, hardMaxExp = 333, oneFrameExp = 333;
         bool streaming, appliedToCamera;
         float nextStatePoll;
+        bool displayRateSet;
         int lastFeedFrame;
 
         public string LastAction { get; private set; } = "";
@@ -84,6 +93,7 @@ namespace NV
             if (Time.unscaledTime >= nextStatePoll)
             {
                 nextStatePoll = Time.unscaledTime + 0.5f;
+                if (!displayRateSet) displayRateSet = SetDisplayRate();
                 streaming = bridge != null && bridge.State == "STREAMING";
                 if (streaming && !appliedToCamera) appliedToCamera = ApplyToCamera();
                 if (!streaming) appliedToCamera = false;
@@ -94,95 +104,139 @@ namespace NV
             if (pivot != null) pivot.localRotation = Quaternion.Euler(-S.offY, S.offX, 0f);
         }
 
+        /// <summary>
+        /// Run the display at 120 Hz: each 60 fps camera frame then shows for exactly two
+        /// refreshes. At the default 72 Hz they alternate between one and two, which judders.
+        /// False = OVRManager isn't ready yet, try again.
+        /// </summary>
+        static bool SetDisplayRate()
+        {
+            var display = OVRManager.display;
+            var rates = display?.displayFrequenciesAvailable;
+            if (rates == null || rates.Length == 0) return false;
+            if (System.Array.IndexOf(rates, 120f) >= 0) display.displayFrequency = 120f;
+            Debug.Log($"[NV] display {display.displayFrequency} Hz (offered: {string.Join(", ", rates)})");
+            return true;
+        }
+
         // ---------------------------------------------------------------- input
 
         void HandleInput()
         {
-            Vector2 r = OVRInput.Get(OVRInput.Axis2D.SecondaryThumbstick);
-            Vector2 l = OVRInput.Get(OVRInput.Axis2D.PrimaryThumbstick);
-            bool leftGrip = OVRInput.Get(OVRInput.Axis1D.PrimaryHandTrigger) > 0.5f;
-            bool leftTrigger = OVRInput.Get(OVRInput.Axis1D.PrimaryIndexTrigger) > 0.5f;
-            bool rightGrip = OVRInput.Get(OVRInput.Axis1D.SecondaryHandTrigger) > 0.5f;
-            bool rightTrigger = OVRInput.Get(OVRInput.Axis1D.SecondaryIndexTrigger) > 0.5f;
+            Vector2 r = OVRInput.Get(OVRInput.RawAxis2D.RThumbstick);
+            Vector2 l = OVRInput.Get(OVRInput.RawAxis2D.LThumbstick);
+            bool leftTrigger = OVRInput.Get(OVRInput.RawAxis1D.LIndexTrigger) > 0.5f;
+            bool rightGrip = OVRInput.Get(OVRInput.RawAxis1D.RHandTrigger) > 0.5f;
+            bool rightTrigger = OVRInput.Get(OVRInput.RawAxis1D.RIndexTrigger) > 0.5f;
+            bool rightClick = OVRInput.GetDown(OVRInput.RawButton.RThumbstick);
+            bool b = OVRInput.GetDown(OVRInput.RawButton.B);
             float now = Time.unscaledTime;
             int d;
 
             // ---- A: HUD on/off, which is also the controls lock (works while locked).
-            if (OVRInput.GetDown(OVRInput.Button.One) && hud != null)
+            if (OVRInput.GetDown(OVRInput.RawButton.A) && hud != null)
             {
                 hud.visible = !hud.visible;
                 LastAction = hud.visible ? "unlocked" : "locked";
             }
-            if (OVRInput.GetDown(OVRInput.Button.Start)) { Save(); LastAction = "saved"; }                  // menu
+            if (OVRInput.GetDown(OVRInput.RawButton.Start)) { Save(); LastAction = "saved"; }                  // menu
+            // ---- B: record. Works while locked, so the HUD can stay hidden in flight.
+            if (b && (Locked || (!rightGrip && !rightTrigger))) ToggleRecording();
             if (Locked)
             {
                 // Forget held sticks so nothing repeats from a push made while locked.
                 rightX.Step(0f, now); rightY.Step(0f, now); leftX.Step(0f, now); leftY.Step(0f, now);
+                rightStick.Cancel();
                 return;
             }
 
-            // ---- Right stick: one meaning per modifier, grip first.
-            if (rightGrip)
+            // ---- Right controller: one set of meanings per modifier.
+            int x = rightX.Step(r.x, now), y = rightY.Step(r.y, now);
+            if (rightGrip || rightTrigger) rightStick.Cancel();
+            if (rightGrip && rightTrigger)
             {
-                if ((d = rightX.Step(r.x, now)) != 0) { S.offX = NvControlsLogic.StepOffset(S.offX, d, NvControlsLogic.OffsetMaxXDeg); LastAction = "offset"; }
-                if ((d = rightY.Step(r.y, now)) != 0) { S.offY = NvControlsLogic.StepOffset(S.offY, d, NvControlsLogic.OffsetMaxYDeg); LastAction = "offset"; }
-                if (OVRInput.GetDown(OVRInput.Button.SecondaryThumbstick)) { S.offX = 0f; S.offY = 0f; LastAction = "offset reset"; }
+                if (y != 0) StepDigitalGain(y);
+                if (x != 0 && sizer != null) { sizer.hFovDeg = S.hFov = NvControlsLogic.StepFov(sizer.hFovDeg, x * WidthTrimDeg); LastAction = "width"; }
+                if (rightClick) ToggleRotate180();
+            }
+            else if (rightGrip)
+            {
+                if (x != 0) { S.offX = NvControlsLogic.StepOffset(S.offX, x, NvControlsLogic.OffsetMaxXDeg); LastAction = "offset"; }
+                if (y != 0) { S.offY = NvControlsLogic.StepOffset(S.offY, y, NvControlsLogic.OffsetMaxYDeg); LastAction = "offset"; }
+                if (rightClick) { S.offX = 0f; S.offY = 0f; LastAction = "offset reset"; }
+                if (b) ToggleVideoMode();
             }
             else if (rightTrigger)
             {
-                if ((d = rightY.Step(r.y, now)) != 0) StepGainLimit(d);
-                if ((d = rightX.Step(r.x, now)) != 0)
+                if (S.auto)
+                {
+                    if (y != 0) { S.target = autoGain.Target = NvControlsLogic.StepTarget(S.target, y); LastAction = "target"; }
+                }
+                else
+                {
+                    if (y != 0) StepSensorGain(y);
+                    if (x != 0 && bridge != null)
+                    {
+                        bridge.StepExposure(x);
+                        if (bridge.Exposure100us > ExpLimitNow) bridge.SetExposure100us(ExpLimitNow);
+                        LastAction = "exposure";
+                    }
+                }
+                if (rightClick) CycleFrameRate();
+                if (b) ToggleAuto();
+            }
+            else
+            {
+                bool pressed = OVRInput.Get(OVRInput.RawButton.RThumbstick);
+                if (pressed) x = y = 0;      // tilting the stick while pressing it must not resize
+                if (y != 0 && sizer != null)
+                {
+                    (S.hFov, S.vFov) = NvControlsLogic.StepSize(sizer.hFovDeg, sizer.vFovDeg, y);
+                    sizer.hFovDeg = S.hFov; sizer.vFovDeg = S.vFov;
+                    LastAction = "size";
+                }
+                if (x != 0) SetPassthrough(NvControlsLogic.StepPassthrough(S.passthrough, x));
+                switch (rightStick.Step(rightClick, pressed, now))
+                {
+                    case TapHold.Result.Tap: TogglePassthrough(); break;
+                    case TapHold.Result.Hold: ResetPicture(); break;
+                }
+            }
+
+            // ---- Left controller: optional extras.
+            if (leftTrigger)
+            {
+                if ((d = leftY.Step(l.y, now)) != 0) StepGainLimit(d);
+                if ((d = leftX.Step(l.x, now)) != 0)
                 {
                     S.expLimit = NvControlsLogic.StepExposureLimit(ExpLimitNow, d, hardMaxExp);
                     EnforceLimits();
                     LastAction = "exposure limit";
                 }
             }
-            else if (S.auto)
-            {
-                if ((d = rightY.Step(r.y, now)) != 0) { S.target = autoGain.Target = NvControlsLogic.StepTarget(S.target, d); LastAction = "target"; }
-                rightX.Step(r.x, now);   // keep the repeat timer in step; no action in AUTO
-            }
             else
             {
-                if ((d = rightY.Step(r.y, now)) != 0) StepSensorGain(d);
-                if ((d = rightX.Step(r.x, now)) != 0 && bridge != null)
-                {
-                    bridge.StepExposure(d);
-                    if (bridge.Exposure100us > ExpLimitNow) bridge.SetExposure100us(ExpLimitNow);
-                    LastAction = "exposure";
-                }
-            }
-
-            // ---- Left stick: FOV trim with grip, passthrough with trigger, otherwise shader gain/gamma.
-            if (leftTrigger && !leftGrip)
-            {
-                if ((d = leftY.Step(l.y, now)) != 0) SetPassthrough(NvControlsLogic.StepPassthrough(S.passthrough, d));
-                leftX.Step(l.x, now);   // keep the repeat timer in step; no action
-            }
-            else if (leftGrip && sizer != null)
-            {
-                if ((d = leftX.Step(l.x, now)) != 0) { sizer.hFovDeg = S.hFov = NvControlsLogic.StepFov(sizer.hFovDeg, d * FovTrimDeg); LastAction = "fov"; }
-                if ((d = leftY.Step(l.y, now)) != 0) { sizer.vFovDeg = S.vFov = NvControlsLogic.StepFov(sizer.vFovDeg, d * FovTrimDeg); LastAction = "fov"; }
-            }
-            else
-            {
-                if ((d = leftY.Step(l.y, now)) != 0) { S.digitalGain = Mathf.Clamp(S.digitalGain * (d > 0 ? 1.1f : 1f / 1.1f), 1f, 16f); ApplyShader(); LastAction = "digital gain"; }
+                if ((d = leftY.Step(l.y, now)) != 0) StepDigitalGain(d);
                 if ((d = leftX.Step(l.x, now)) != 0) { S.gamma = Mathf.Clamp(S.gamma - d * 0.05f, 0.2f, 3f); ApplyShader(); LastAction = "gamma"; }
             }
+            if (OVRInput.GetDown(OVRInput.RawButton.LThumbstick)) ToggleDim();
+            if (OVRInput.GetDown(OVRInput.RawButton.X)) ToggleVideoMode();
+            if (OVRInput.GetDown(OVRInput.RawButton.Y)) { S.bin = !S.bin; ApplyShader(); LastAction = S.bin ? "noise filter ON" : "noise filter OFF"; }
+        }
 
-            // ---- Buttons.
-            // Right stick click alone = low-light comp; with right grip it is the offset reset (above).
-            if (!rightGrip && OVRInput.GetDown(OVRInput.Button.SecondaryThumbstick)) ToggleDim();         // right stick click
-            if (OVRInput.GetDown(OVRInput.Button.PrimaryThumbstick))                                         // left stick click
-            {
-                if (leftGrip) ToggleRotate180();      // + left grip: turn the picture 180°
-                else if (leftTrigger) TogglePassthrough();   // + left trigger: passthrough off/on
-                else CycleFrameRate();
-            }
-            if (OVRInput.GetDown(OVRInput.Button.Three)) ToggleVideoMode();                                  // X
-            if (OVRInput.GetDown(OVRInput.Button.Two)) ToggleAuto();                                         // B
-            if (OVRInput.GetDown(OVRInput.Button.Four)) { S.bin = !S.bin; ApplyShader(); LastAction = S.bin ? "noise filter ON" : "noise filter OFF"; } // Y
+        void StepDigitalGain(int dir)
+        {
+            S.digitalGain = Mathf.Clamp(S.digitalGain * (dir > 0 ? 1.1f : 1f / 1.1f), 1f, 16f);
+            ApplyShader();
+            LastAction = "digital gain";
+        }
+
+        /// <summary>Changing mode or fps restarts the stream, which would cut a recording short.</summary>
+        bool BlockedByRecording()
+        {
+            if (bridge == null || !bridge.IsRecording) return false;
+            LastAction = "stop recording first (B)";
+            return true;
         }
 
         void StepSensorGain(int dir)
@@ -201,6 +255,13 @@ namespace NV
             S.gainLimit = NvControlsLogic.StepGain(GainLimitNow, dir, camGainMin, camGainMax, step);
             EnforceLimits();
             LastAction = "gain limit";
+        }
+
+        void ToggleRecording()
+        {
+            if (bridge == null) return;
+            if (bridge.IsRecording) { bridge.StopRecording(); LastAction = "recording stopped"; }
+            else LastAction = bridge.StartRecording() ? "recording" : "can't record: no picture";
         }
 
         void ToggleAuto()
@@ -223,6 +284,7 @@ namespace NV
 
         void ToggleVideoMode()
         {
+            if (BlockedByRecording()) return;
             S.yuy2 = !S.yuy2;
             var (w, h, format) = NvControlsLogic.VideoMode(S.yuy2);
             if (bridge != null) bridge.SetVideoMode(w, h, S.fps, format);
@@ -248,8 +310,27 @@ namespace NV
             LastAction = S.rotate180 ? "rotated 180" : "upright";
         }
 
+        void ResetPicture()
+        {
+            S.ResetPicture();
+            if (sizer != null) { sizer.hFovDeg = S.hFov; sizer.vFovDeg = S.vFov; }
+            if (feed != null) feed.SetRotate180(S.rotate180);
+            ApplyShader();
+            bool recordingNow = bridge != null && bridge.IsRecording;   // a restart would cut the file
+            if (!recordingNow && (S.yuy2 || S.fps != 60))
+            {
+                S.yuy2 = false;
+                S.fps = 60;
+                var (w, h, format) = NvControlsLogic.VideoMode(S.yuy2);
+                if (bridge != null) bridge.SetVideoMode(w, h, S.fps, format);
+                appliedToCamera = false;
+            }
+            LastAction = "picture reset";
+        }
+
         void CycleFrameRate()
         {
+            if (BlockedByRecording()) return;
             int oldOneFrame = oneFrameExp;
             S.fps = NvControlsLogic.NextFrameRate(S.fps);
             // A limit sitting at "one frame" follows the new frame time (33.3 / 50 / 100 ms).
@@ -265,7 +346,8 @@ namespace NV
         {
             if (feed == null || feed.FrameCounter == lastFeedFrame) return;   // one update per NEW frame
             lastFeedFrame = feed.FrameCounter;
-            NvMetering.Measure(feed.Pixels, feed.Width, feed.Height, out float mean, out float clipped);
+            NvMetering.Measure(feed.Pixels, feed.Width, feed.Height, out float mean, out float clipped,
+                               NvFeedRenderer.BytesPerPixel, channel: 1);
             if (autoGain.Update(mean, clipped, ExpLimitNow, GainLimitNow))
             {
                 bridge.SetExposure100us(autoGain.ExposureValue);

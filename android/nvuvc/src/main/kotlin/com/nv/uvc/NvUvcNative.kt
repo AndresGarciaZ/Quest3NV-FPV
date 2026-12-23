@@ -34,8 +34,15 @@ internal object NvUvcNative {
     /** Start streaming; native code then calls `sink.onNativeFrame(tsNs, dropped)` per frame. */
     @JvmStatic external fun start(handle: Long, width: Int, height: Int, fps: Int, format: Int, sink: NvCamera): Int
 
-    /** Only valid *inside* `onNativeFrame`: copies that frame's luma into [dst]. */
-    @JvmStatic external fun copyLuma(handle: Long, dst: ByteArray): Boolean
+    /** Only valid *inside* `onNativeFrame`: writes that frame as RGBA (`width*height*4` bytes) into [dst]. */
+    @JvmStatic external fun copyRgba(handle: Long, dst: ByteArray): Boolean
+
+    /** Recorder: RGBA (direct buffer) to the encoder's YUV 4:2:0 planes. False = unusable buffers. */
+    @JvmStatic external fun rgbaToYuv(
+        rgba: java.nio.ByteBuffer, width: Int, height: Int,
+        y: java.nio.ByteBuffer, yStride: Int,
+        u: java.nio.ByteBuffer, v: java.nio.ByteBuffer, uvStride: Int, uvPixelStride: Int,
+    ): Boolean
 
     /** Blocks until the frame thread has stopped. Never call it from `onNativeFrame`. */
     @JvmStatic external fun stop(handle: Long)

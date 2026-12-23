@@ -11,11 +11,12 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.Process
 import android.util.Log
 
 /**
- * The USB night-vision camera: finds it, gets permission, opens it, streams 8-bit
- * luma frames into a [FrameSlot], and reopens it by itself after unplug/replug.
+ * The USB night-vision camera: finds it, gets permission, opens it, streams RGBA
+ * colour frames into a [FrameSlot], and reopens it by itself after unplug/replug.
  *
  * ## Life cycle (call from one thread, e.g. the main thread)
  *
@@ -67,6 +68,15 @@ class NvCamera(context: Context) {
     @Volatile private var handle = 0L
     @Volatile private var slot: FrameSlot? = null
 
+    @Volatile private var recorder: VideoRecorder? = null
+    // Frame thread only.
+    private var filledBuffer: ByteArray? = null
+    private var priorityRaised = false
+
+    /** Smoothed age of a frame (ms) when the render loop picks it up: from its last USB packet,
+     *  through decoding, to here. Excludes the receiver's own delay and the display's. */
+    @Volatile private var latencyMs = 0f
+
     // Written only by the native frame thread, read by stats(): @Volatile is enough.
     @Volatile private var fps = 0.0
     @Volatile private var dropped = 0L
@@ -97,7 +107,7 @@ class NvCamera(context: Context) {
         setState(State.NO_DEVICE, "stopped")
     }
 
-    /** Copy the newest frame into [dst] (`width*height` bytes). Timestamp, or -1 if nothing new. */
+    /** Copy the newest frame into [dst] (RGBA, `width*height*4` bytes). Timestamp, or -1 if nothing new. */
     fun readLatest(dst: ByteArray): Long = slot?.readLatest(dst) ?: -1L
 
     // ---- Plain-typed getters for Unity's JNI calls (ints/strings, no Kotlin objects).
@@ -109,7 +119,14 @@ class NvCamera(context: Context) {
     fun activeHeight(): Int = activeMode?.height ?: 0
 
     /** For Unity: copy the newest frame into a direct ByteBuffer (see FrameSlot). -1 if none. */
-    fun readLatest(dst: java.nio.ByteBuffer): Long = slot?.readLatest(dst) ?: -1L
+    fun readLatest(dst: java.nio.ByteBuffer): Long {
+        val ts = slot?.readLatest(dst) ?: -1L
+        if (ts > 0) {
+            val ms = (System.nanoTime() - ts) / 1e6f
+            latencyMs = if (latencyMs == 0f) ms else latencyMs + 0.05f * (ms - latencyMs)
+        }
+        return ts
+    }
 
     fun setAutoExposure(on: Boolean) = control("auto-exposure") {
         if (on) {
@@ -231,11 +248,40 @@ class NvCamera(context: Context) {
         return r[0]..r[1]
     }
 
-    /** One line for a HUD, e.g. `fps=59.8 drop=0 mode=1920x1080 YUY2 usb3`. */
+    /** One line for a HUD, e.g. `fps=59.8 app=9.5ms drop=0 mode=1920x1080 YUY2 usb3`. */
     fun stats(): String {
         val m = activeMode ?: return "state=$state"
-        return "fps=%.1f drop=%d mode=%dx%d %s %s".format(
-            fps, dropped, m.width, m.height, m.format, if (m.usb3) "usb3" else "USB2")
+        return "fps=%.1f app=%.1fms drop=%d mode=%dx%d %s %s".format(
+            fps, latencyMs, dropped, m.width, m.height, m.format, if (m.usb3) "usb3" else "USB2")
+    }
+
+    // ---------------------------------------------------------------- recording
+
+    /** Start recording the camera picture to Movies/QuestFPV. False if not streaming. */
+    fun startRecording(): Boolean {
+        val m = activeMode
+        if (m == null || state != State.STREAMING) return false
+        if (recorder?.finished == false) return false       // still recording or saving
+        recorder = VideoRecorder(appContext, m.width, m.height, m.fps).also { it.start() }
+        return true
+    }
+
+    /** End the recording; the file is closed in the background (see [recordingInfo]). */
+    fun stopRecording() { recorder?.requestStop() }
+
+    /** True from [startRecording] until the file is closed. */
+    fun isRecording(): Boolean = recorder?.finished == false
+
+    /** For the HUD: "REC 01:23", "SAVED 01:23", "REC ERROR: ..." or "" when never used. */
+    fun recordingInfo(): String {
+        val r = recorder ?: return ""
+        val time = "%02d:%02d".format(r.elapsedSeconds / 60, r.elapsedSeconds % 60)
+        val lost = if (r.skipped > 0) "  skipped ${r.skipped}" else ""
+        return when {
+            r.error != null -> "REC ERROR: ${r.error}"
+            r.finished -> "SAVED $time$lost"
+            else -> "REC $time$lost"
+        }
     }
 
     // ---------------------------------------------------------------- opening
@@ -271,6 +317,7 @@ class NvCamera(context: Context) {
             setState(State.ERROR, "ERROR: openDevice failed (is another app using the camera?)")
             return
         }
+        muteUsbAudio(dev, conn)
         val usb3 = UsbDescriptors.isUsb3(conn.rawDescriptors)
         val h = NvUvcNative.open(conn.fileDescriptor)
         if (isOpenError(h)) {
@@ -298,9 +345,10 @@ class NvCamera(context: Context) {
                 setState(State.ERROR, "ERROR: no usable video mode (offered: $supported)")
                 return
             }
-            slot = FrameSlot(mode.width * mode.height)
+            slot = FrameSlot(mode.width * mode.height * BYTES_PER_PIXEL)
             activeMode = mode
-            windowStartNs = 0; windowFrames = 0; fps = 0.0; dropped = 0
+            windowStartNs = 0; windowFrames = 0; fps = 0.0; dropped = 0; latencyMs = 0f
+            priorityRaised = false      // every stream gets a new frame thread
             val format = if (mode.format == "MJPEG") NvUvcNative.FORMAT_MJPEG else NvUvcNative.FORMAT_YUY2
             val r = NvUvcNative.start(h, mode.width, mode.height, mode.fps, format, this)
             if (r == 0) break
@@ -320,15 +368,30 @@ class NvCamera(context: Context) {
         setState(State.STREAMING, streamingMessage(m))
     }
 
+    /**
+     * Capture cards are also USB sound cards, and the drone sends no sound: only noise. Taking
+     * their audio interfaces away from the system (force = detach its driver) keeps them silent
+     * until the card is plugged in again. Not essential, so a refusal is only logged.
+     */
+    private fun muteUsbAudio(dev: UsbDevice, conn: UsbDeviceConnection) {
+        val audio = (0 until dev.interfaceCount).map { dev.getInterface(it) }
+            .filter { it.interfaceClass == UsbConstants.USB_CLASS_AUDIO }
+            .distinctBy { it.id }       // alternate settings are listed separately
+        for (i in audio) Log.i(TAG, "USB audio interface ${i.id} muted: ${conn.claimInterface(i, true)}")
+        if (audio.isEmpty()) Log.i(TAG, "no USB audio interfaces")
+    }
+
     private fun closeDevice() {
         val h = handle
         if (h != 0L) {
-            // Close BEFORE clearing handle: a frame still in flight calls copyLuma(handle)
-            // on the frame thread, and copyLuma(0) dereferences a null pointer (SIGSEGV).
+            // Close BEFORE clearing handle: a frame still in flight calls copyRgba(handle)
+            // on the frame thread, and copyRgba(0) dereferences a null pointer (SIGSEGV).
             // Controls run on this same thread, so they cannot use h meanwhile.
             NvUvcNative.close(h)      // stops the frame thread, then frees
             handle = 0L
         }
+        // No more frames can arrive: finish the file before anything else (pause, unplug, mode change).
+        recorder?.stopAndWait()
         connection?.close()
         connection = null
         device = null
@@ -346,7 +409,9 @@ class NvCamera(context: Context) {
 
     // Created once: a lambda that captured a local would be a new object every
     // frame (60 per second of garbage for the collector).
-    private val fillFromNative: (ByteArray) -> Unit = { buf -> NvUvcNative.copyLuma(handle, buf) }
+    private val fillFromNative: (ByteArray) -> Unit = { buf ->
+        filledBuffer = if (NvUvcNative.copyRgba(handle, buf)) buf else null
+    }
 
     /**
      * Called by native code on the camera's frame thread, once per complete frame.
@@ -355,7 +420,16 @@ class NvCamera(context: Context) {
     @Suppress("unused") // called from C (nvuvc_jni.c)
     fun onNativeFrame(tsNs: Long, droppedSoFar: Long) {
         val s = slot ?: return
+        if (!priorityRaised) {
+            priorityRaised = true
+            // Decode ahead of background work, so a busy headset doesn't delay the picture.
+            try { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY) }
+            catch (e: SecurityException) { Log.w(TAG, "frame thread priority", e) }
+        }
         s.write(fillFromNative, tsNs)
+        // Record only after the frame is on its way to the eyes. Reading the buffer here is safe:
+        // it can only be overwritten by the next s.write(), which runs on this same thread.
+        filledBuffer?.let { recorder?.offer(it, tsNs) }
 
         dropped = droppedSoFar
         if (windowStartNs == 0L) windowStartNs = tsNs
@@ -431,6 +505,10 @@ class NvCamera(context: Context) {
 
     companion object {
         private const val TAG = "NvCamera"
+
+        /** Frames are RGBA, 8 bits per channel. */
+        const val BYTES_PER_PIXEL = 4
+
         private const val ACTION_USB_PERMISSION = "com.nv.uvc.USB_PERMISSION"
 
         /**
@@ -461,23 +539,24 @@ class NvCamera(context: Context) {
         }
 
         /**
+         * FPV build: 720x480 at 60 fps, MJPEG by default: analog receivers with a MacroSilicon
+         * chip are USB 2 devices, and 60 fps uncompressed (41 MB/s) doesn't fit USB 2. Background from the original project:
+         *
          * MJPEG first (Ruling 2026-12-06). YUY2 failed on Quest 3 until 2026-12-09: libuvc chose
          * the camera's 49 152 B isochronous alt, which the Quest's host controller can't receive.
          * The patched libuvc (stream.c) now caps the alt at 24 576 B, so YUY2 720p60 and 1080p30
          * stream complete frames; 1080p60 YUY2 does not fit under the cap. The viewer's X button
-         * switches between this mode and [YUY2_720P] at the same frame rate.
+         * switches between 480p YUY2 and 480p MJPEG at the same frame rate.
          *
          * 30 fps (Ruling 2026-12-06): decoding one 1080p JPEG takes ~20 ms on Quest 3, more
          * than a 60 fps frame lasts (16.7 ms), so at 60 fps ~25% of frames were skipped
          * (measured 48 fps). At 30 fps each frame has 33 ms.
          */
-        val DEFAULT_MODE = Mode(1920, 1080, 30, "MJPEG", usb3 = true)
-
-        /** Uncompressed alternative: no JPEG decode (less latency and CPU), 1280x720. */
-        val YUY2_720P = Mode(1280, 720, 30, "YUY2", usb3 = true)
+        val DEFAULT_MODE = Mode(720, 480, 60, "MJPEG", usb3 = true)
 
         /**
-         * Pick the mode to open. Order: exact match → same size and format at the highest fps
+         * Pick the mode to open. Order: exact match → (60 fps requests only) same size and fps as
+         * MJPEG, so smooth motion wins over the pixel format → same size and format at the highest fps
          * below the request but at least half of it → same size and format at the lowest fps
          * above it → same size and fps
          * as MJPEG → same size MJPEG at the highest fps below the request (e.g. 15 when 20 is
@@ -492,11 +571,14 @@ class NvCamera(context: Context) {
                 it.width == preferred.width && it.height == preferred.height && it.format == preferred.format
             }
             return supported.firstOrNull { matches(it, preferred.format) }
+                ?: supported.firstOrNull { preferred.fps >= 60 && matches(it, "MJPEG") }
+                ?: other60(supported, preferred)
                 ?: sameSizeFormat.filter { it.fps < preferred.fps && it.fps * 2 >= preferred.fps }.maxByOrNull { it.fps }
                 ?: sameSizeFormat.filter { it.fps > preferred.fps }.minByOrNull { it.fps }
                 ?: supported.firstOrNull { matches(it, "MJPEG") }
                 ?: sameSizeMjpeg(supported, preferred).filter { it.fps < preferred.fps }.maxByOrNull { it.fps }
                 ?: sameSizeMjpeg(supported, preferred).minByOrNull { it.fps }
+                ?: sd576(supported, preferred)
                 ?: best720(supported, "MJPEG")
                 ?: best720(supported, "YUY2")
                 ?: supported.firstOrNull()
@@ -510,6 +592,22 @@ class NvCamera(context: Context) {
             "${w}x$h $format fps: " + supported
                 .filter { it.width == w && it.height == h && it.format == format }
                 .map { it.fps }.distinct().sorted().joinToString(",")
+
+        /** 480p60 asked for but the card only does 480p slower: smooth motion matters more than the
+         *  exact size, so take 720x576 (or 720p) at 60 instead. MJPEG only: YUY2 won't fit USB 2. */
+        private fun other60(supported: List<Mode>, p: Mode): Mode? {
+            if (p.width != 720 || p.height != 480 || p.fps < 60 || p.format != "MJPEG") return null
+            val fast = supported.filter { it.fps >= 60 && it.format == "MJPEG" }
+            return fast.firstOrNull { it.width == 720 && it.height == 576 }
+                ?: fast.firstOrNull { it.width == 1280 && it.height == 720 }
+        }
+
+        /** 480p asked for but not offered: 720x576 is closer to an analog picture than HD. */
+        private fun sd576(supported: List<Mode>, p: Mode): Mode? {
+            if (p.width != 720 || p.height != 480) return null
+            return supported.filter { it.width == 720 && it.height == 576 }
+                .maxWithOrNull(compareBy<Mode> { it.fps }.thenBy { it.format == p.format })
+        }
 
         private fun best720(supported: List<Mode>, format: String) =
             supported.filter { it.width == 1280 && it.height == 720 && it.format == format }.maxByOrNull { it.fps }

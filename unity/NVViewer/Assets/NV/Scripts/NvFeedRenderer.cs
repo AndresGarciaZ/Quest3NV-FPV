@@ -4,8 +4,8 @@ using UnityEngine;
 namespace NV
 {
     /// <summary>
-    /// Shows the camera feed on this quad. Owns an R8 texture (1 byte per pixel = the mono
-    /// sensor's luma) whose CPU memory is handed to <see cref="NvCameraBridge"/> once; each
+    /// Shows the camera feed on this quad. Owns an RGBA32 texture (4 bytes per pixel, sRGB)
+    /// whose CPU memory is handed to <see cref="NvCameraBridge"/> once; each
     /// frame Kotlin writes the newest camera frame straight into it and we upload it to the GPU.
     /// Quad size/position is NvQuadSizer's job (1:1 FOV), not this class's.
     /// </summary>
@@ -15,8 +15,8 @@ namespace NV
         public NvCameraBridge bridge;
         [Tooltip("Write fps/state to logcat every N seconds (0 = off)")]
         public float logEverySeconds = 2f;
-        [Tooltip("Camera is mounted upside down on the Quest 3: rotate the image 180°")]
-        public bool rotate180 = true;
+        [Tooltip("Rotate the image 180° (only for a camera mounted upside down)")]
+        public bool rotate180 = false;
 
         Texture2D tex;
         NativeArray<byte> pixels;      // the texture's own CPU memory (not a copy)
@@ -26,13 +26,14 @@ namespace NV
 
         /// <summary>Counts uploaded camera frames; changes when <see cref="Pixels"/> holds a new one.</summary>
         public int FrameCounter { get; private set; }
-        /// <summary>The newest frame (R8 luma, row-major), for metering. Valid while streaming.</summary>
+        /// <summary>The newest frame (RGBA, row-major), for metering. Valid while streaming.</summary>
         public NativeArray<byte> Pixels => pixels;
         public int Width => texW;
         public int Height => texH;
 
-        /// <summary>Bytes in one R8 frame: one byte per pixel, no row padding.</summary>
-        public static int ExpectedBytes(int w, int h) => w * h;
+        public const int BytesPerPixel = 4;
+        /// <summary>Bytes in one RGBA frame: four bytes per pixel, no row padding.</summary>
+        public static int ExpectedBytes(int w, int h) => w * h * BytesPerPixel;
 
         /// <summary>
         /// Upload only when the camera's current mode exactly fills the texture buffer. After a
@@ -85,9 +86,9 @@ namespace NV
         void CreateTexture(int w, int h)
         {
             if (tex != null) Destroy(tex);
-            tex = new Texture2D(w, h, TextureFormat.R8, mipChain: false, linear: true)
+            tex = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false, linear: false)
             {
-                name = "NvCameraLuma",
+                name = "NvCameraRgba",
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp,
             };
@@ -98,7 +99,7 @@ namespace NV
             var mat = GetComponent<Renderer>().material;
             mat.mainTexture = tex;
             ApplyOrientation();
-            Debug.Log($"[NV] feed texture {w}x{h} R8 rotate180={rotate180}");
+            Debug.Log($"[NV] feed texture {w}x{h} RGBA rotate180={rotate180}");
         }
 
         /// <summary>Turn the picture 180° (or back) at runtime; also used for the saved setting.</summary>

@@ -116,7 +116,7 @@ class MainActivity : Activity() {
     /**
      * Test hook: force a video mode from adb without rebuilding, e.g.
      *   adb shell am start -n com.nv.sample/.MainActivity --ei w 1280 --ei h 720 --ei fps 60 --es fmt YUY2
-     * With no extras, the library default (1920x1080 YUY2 @60) is used.
+     * With no extras, the library default (720x480 MJPEG @60) is used.
      */
     private fun requestedMode(): NvCamera.Mode {
         val d = NvCamera.DEFAULT_MODE
@@ -134,9 +134,9 @@ class MainActivity : Activity() {
 
     private fun ensureBitmap(w: Int, h: Int): Bitmap {
         bitmap?.let { if (it.width == w && it.height == h) return it }
-        frame = ByteArray(w * h)
+        frame = ByteArray(w * h * NvCamera.BYTES_PER_PIXEL)
         frameBuffer = ByteBuffer.wrap(frame)
-        return Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).also {
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
             bitmap = it
             image.setImageBitmap(it)
         }

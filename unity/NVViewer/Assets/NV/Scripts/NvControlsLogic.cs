@@ -2,6 +2,28 @@ using System;
 
 namespace NV
 {
+    /// <summary>Tells a short press (reported on release) from a hold (reported once, while held).</summary>
+    public sealed class TapHold
+    {
+        public const float HoldSeconds = 0.8f;
+        public enum Result { None, Tap, Hold }
+        float downAt = -1f;      // -1 = no press being followed
+
+        /// <summary>Call every frame. <paramref name="down"/> = pressed this frame, <paramref name="held"/> = still pressed.</summary>
+        public Result Step(bool down, bool held, float now)
+        {
+            if (down) downAt = now;
+            if (downAt < 0f) return Result.None;
+            if (!held) { downAt = -1f; return Result.Tap; }
+            if (now - downAt < HoldSeconds) return Result.None;
+            downAt = -1f;
+            return Result.Hold;
+        }
+
+        /// <summary>Forget the current press (a modifier was used, or the controls got locked).</summary>
+        public void Cancel() => downAt = -1f;
+    }
+
     /// <summary>
     /// Pure stepping rules for the controller (unit-tested without a headset).
     /// Every control clamps at its ends: holding a stick never wraps from max to min,
@@ -18,6 +40,15 @@ namespace NV
         /// <summary>FOV (degrees) after a trim of dirDeg, kept inside 10–110°.</summary>
         public static float StepFov(float current, float dirDeg) =>
             Math.Clamp(current + dirDeg, FovMin, FovMax);
+
+        /// <summary>Picture 1° wider or narrower, height following so the proportions stay the same.</summary>
+        public static (float h, float v) StepSize(float hDeg, float vDeg, int dir)
+        {
+            const double half = Math.PI / 360.0;      // degrees → half angle in radians
+            double ratio = Math.Tan(vDeg * half) / Math.Tan(hDeg * half);
+            float h = StepFov(hDeg, Math.Sign(dir));
+            return (h, (float)(Math.Atan(ratio * Math.Tan(h * half)) / half));
+        }
 
         /// <summary>
         /// Gain change per press: ~1% of the camera's range (100 presses end to end), but
@@ -44,14 +75,14 @@ namespace NV
 
         /// <summary>
         /// The two video modes the X button switches between, both at the chosen frame rate:
-        /// 1920x1080 MJPEG (sharper, JPEG decode costs CPU/latency) or 1280x720 YUY2
-        /// (uncompressed, no decode). 1080p60 YUY2 doesn't fit the Quest's USB bandwidth cap.
+        /// 720x480 YUY2 (uncompressed, no decode, needs USB 3) or 720x480 MJPEG (for USB 2
+        /// capture cards). 1080p can't hold 60 fps on the Quest 3 in either format.
         /// </summary>
         public static (int w, int h, string format) VideoMode(bool yuy2) =>
-            yuy2 ? (1280, 720, "YUY2") : (1920, 1080, "MJPEG");
+            (720, 480, yuy2 ? "YUY2" : "MJPEG");
 
-        /// <summary>Short HUD label, e.g. "1080p MJPEG" / "720p YUY2".</summary>
-        public static string VideoModeLabel(bool yuy2) => yuy2 ? "720p YUY2" : "1080p MJPEG";
+        /// <summary>Short HUD label, e.g. "480p MJPEG" / "480p YUY2".</summary>
+        public static string VideoModeLabel(bool yuy2) => yuy2 ? "480p YUY2" : "480p MJPEG";
 
         public const float PassthroughStep = 0.1f;
 
@@ -64,9 +95,9 @@ namespace NV
             current > 0f ? 0f : (last > 0f ? last : 1f);
 
         /// <summary>Frame rates the left stick click cycles through, in order.</summary>
-        public static readonly int[] FrameRates = { 30, 20, 10 };
+        public static readonly int[] FrameRates = { 60, 30, 20, 10 };
 
-        /// <summary>Next frame rate in the cycle 30 → 20 → 10 → 30. Anything else restarts at 30.</summary>
+        /// <summary>Next frame rate in the cycle 60 → 30 → 20 → 10 → 60. Anything else restarts at 60.</summary>
         public static int NextFrameRate(int fps)
         {
             int i = Array.IndexOf(FrameRates, fps);

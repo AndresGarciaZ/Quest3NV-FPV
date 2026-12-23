@@ -10,11 +10,11 @@ namespace NV.Tests
     public class NvFeedRendererTests
     {
         [Test]
-        public void ExpectedBytesIsOneBytePerPixel()
+        public void ExpectedBytesIsFourBytesPerPixel()
         {
-            // R8 luma: exactly one byte per pixel, no row padding.
-            Assert.AreEqual(1920 * 1080, NvFeedRenderer.ExpectedBytes(1920, 1080));
-            Assert.AreEqual(1280 * 720, NvFeedRenderer.ExpectedBytes(1280, 720));
+            // RGBA: exactly four bytes per pixel, no row padding.
+            Assert.AreEqual(1920 * 1080 * 4, NvFeedRenderer.ExpectedBytes(1920, 1080));
+            Assert.AreEqual(1280 * 720 * 4, NvFeedRenderer.ExpectedBytes(1280, 720));
         }
 
         [Test]

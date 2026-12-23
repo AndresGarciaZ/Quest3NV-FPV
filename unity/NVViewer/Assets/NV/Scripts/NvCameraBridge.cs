@@ -140,6 +140,14 @@ namespace NV
         /// <summary>True when the camera doesn't offer the requested rate (e.g. no 1080p20).</summary>
         public bool RequestedFpsUnavailable => cam != null && cam.Call<bool>("requestedFpsUnavailable");
 
+        // ---- Recording (camera picture only, to Movies/QuestFPV on the headset)
+        public bool StartRecording() => cam != null && cam.Call<bool>("startRecording");
+        public void StopRecording() => cam?.Call("stopRecording");
+        /// <summary>True until the file is closed, so also for a moment after StopRecording.</summary>
+        public bool IsRecording => cam != null && cam.Call<bool>("isRecording");
+        /// <summary>"REC 01:23", "SAVED 01:23", "REC ERROR: ..." or "".</summary>
+        public string RecordingInfo => cam != null ? cam.Call<string>("recordingInfo") : "";
+
         public RangeInt GainRange
         {
             get

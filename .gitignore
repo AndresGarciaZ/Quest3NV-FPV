@@ -24,3 +24,7 @@ dist/
 .cxx/
 unity/NVViewer/.utmp/
 .history/
+# Unity/IDE generated
+unity/NVViewer/*.csproj
+unity/NVViewer/*.slnx
+unity/NVViewer/.vsconfig
