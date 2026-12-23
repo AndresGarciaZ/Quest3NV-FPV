@@ -1,3 +1,6 @@
+> **This describes the original Quest NV 0.4.0, not the FPV edition.** Controls, video modes, downloads and version
+> numbers differ. For the FPV edition see the [main README](../../README.md).
+
 # NVViewer controls (Quest 3 Touch controllers)
 
 Source of truth: `unity/NVViewer/Assets/NV/Scripts/NvControls.cs` (mapping),

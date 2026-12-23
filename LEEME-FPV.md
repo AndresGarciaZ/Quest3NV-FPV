@@ -2,6 +2,8 @@
 
 Basada en [Quest NV](https://github.com/KaiSuomi-hub/Quest3NV) 0.4.0, commit `83635cc`. Licencia: PolyForm Noncommercial (solo uso no comercial).
 
+> **¿Quieres ver la app original?** Esta versión sale de **[Quest NV, de KaiSuomi-hub](https://github.com/KaiSuomi-hub/Quest3NV)**, que convierte las Quest 3 en visión nocturna.
+
 ## Qué cambia
 - Imagen en color (RGBA) en vez de blanco y negro.
 - 720x480 a 60 fps por defecto: MJPEG, que cabe en receptores USB 2 (los de chip MacroSilicon). Si no hay 720x480, prueba 720x576 y luego 720p.
@@ -42,11 +44,36 @@ Mando izquierdo (opcional): stick = ganancia digital y gamma; pulsar stick = com
 ## Antes de compilar
 1. Mover esta carpeta a una ruta corta, por ejemplo `E:\quest-fpv`. En una ruta larga, Windows da errores "Filename too long".
 2. Descargar libusb y libuvc: `git submodule update --init`.
-3. Aplicar `scripts/apply-patches.ps1` y seguir "Building from source" del README.
+3. Aplicar `scripts/apply-patches.ps1` y seguir "Building from source" del [README](README.md).
    Hay que ejecutar `SetupScene` antes de `BuildApk`.
 
-## Probado
-Con unas Quest y un receptor OTG genérico (chip MacroSilicon, USB 2): 60 fps, `app=` entre 5 y 8 ms, grabación, límite oculto e imagen del dron en la mesa. Falta medir la latencia total y probarla en vuelo.
+## Qué se ha probado
+Una persona, con unas Quest y un receptor OTG genérico de 5,8 GHz (chip MacroSilicon, USB 2, dron analógico NTSC).
+
+| Funciona en las gafas | Detalle |
+|---|---|
+| Detecta el receptor, imagen en color | pantalla sin señal e imagen del dron en la mesa |
+| 720x480 MJPEG a 60 fps | 60,0 fps recibidos en la pantalla sin señal |
+| Retraso de la app (`app=`) | entre 5 y 8 ms, sin contar receptor ni pantalla |
+| La imagen sigue centrada al girar la cabeza | |
+| Fondo negro y entorno oscurecido | |
+| Cambiar tamaño y ancho, mover y restablecer la imagen | |
+| Límite de las Quest oculto | también con el fondo negro |
+| Grabación | clips cortos, guardados y reproducidos |
+| Uso solo con el mando derecho | |
+
+| Sin probar todavía |
+|---|
+| **Volar con ella** |
+| **Latencia total**, de la cámara del dron al ojo (el receptor se anuncia con unos 100 ms) |
+| Grabaciones de más de 2 minutos, que se reparten en varios archivos |
+| Otros receptores, modelos de gafas, cámaras PAL y sistemas digitales |
+| Paso automático a 720x576 / 720p, y YUY2 sin comprimir |
+| Ganancia, exposición y ganancia automática: este receptor no tiene control de ganancia |
+| Desconectar y reconectar el receptor durante el uso |
+| Que silenciar el audio USB quite el ruido en todos los casos |
+
+Pruebas automáticas en el PC, sin gafas: 48 de la parte de Android y 50 de Unity, todas correctas.
 
 ![Imagen del dron](docs/Media/fpv/drone-1.jpg)
 
